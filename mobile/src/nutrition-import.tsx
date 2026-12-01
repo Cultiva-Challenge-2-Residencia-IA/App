@@ -7,6 +7,7 @@ import { client, type Event } from "./backend"
 import { blankMeal, confirmPlan, planDraft, verifyPlanSource, type Meal, type NutritionPlan } from "./nutrition-data"
 import { Button, Card, Copy, Field, Row, Status, useAction } from "./ui"
 import { FormScreen } from "./form-screen"
+import { TimeField } from "./date-time-field"
 
 export function NutritionImport({ events, current, activate, close, scanner, entry }: {
   events: Event[]
@@ -144,7 +145,7 @@ export function NutritionImport({ events, current, activate, close, scanner, ent
       </Row>
       {meal && <>
         <Field label="Nome da refeição" value={meal.name} onChangeText={name => changeMeal({ name })} maxLength={150} />
-        <Field label="Horário (HH:MM, opcional)" value={meal.time} onChangeText={time => changeMeal({ time })} maxLength={5} />
+        <TimeField label="Horário" value={meal.time} onChange={time => changeMeal({ time })} optional />
         {meal.foods.map((food, index) => {
           const update = (fields: Partial<typeof food>) => changeMeal({
             foods: meal.foods.map((value, itemIndex) => itemIndex === index ? { ...value, ...fields } : value),

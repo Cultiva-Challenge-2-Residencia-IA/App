@@ -34,6 +34,7 @@ import { activityForDay, weekDates, type DayActivity } from "./today-metrics"
 import { hydrationOn, waterGoal } from "./hydration"
 import { activityDay } from "./local-date"
 import { FormScreen } from "./form-screen"
+import { DateField, TimeField } from "./date-time-field"
 import { useLocalToday } from "./use-local-today"
 import { useReducedMotion } from "./today-motion"
 
@@ -156,12 +157,7 @@ function CheckInForm({
             onChangeText={setPriority}
             maxLength={200}
           />
-          <Field
-            label="Horário (HH:MM)"
-            value={time}
-            onChangeText={setTime}
-            maxLength={5}
-          />
+          <TimeField label="Horário" value={time} onChange={setTime} optional />
           <Field
             label="Tarefa adicional (opcional)"
             value={extra}
@@ -276,18 +272,8 @@ function TaskForm({
         onChangeText={setLabel}
         maxLength={200}
       />
-      <Field
-        label="Data (AAAA-MM-DD)"
-        value={date}
-        onChangeText={setDate}
-        maxLength={10}
-      />
-      <Field
-        label="Horário (HH:MM)"
-        value={time}
-        onChangeText={setTime}
-        maxLength={5}
-      />
+      <DateField label="Data" value={date} onChange={setDate} />
+      <TimeField label="Horário" value={time} onChange={setTime} optional />
       <Row>
         {Array.from(new Set([...categories, category])).map((item) => (
           <Button
