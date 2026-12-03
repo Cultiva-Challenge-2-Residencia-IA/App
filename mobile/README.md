@@ -4,14 +4,14 @@ O app usa Expo SDK 58, Expo Router, TypeScript e Supabase. Use Node.js 22.13 ou 
 
 ## Configuração
 
-1. Crie ou use um projeto Supabase. Na raiz do repositório, vincule a CLI ao projeto e aplique a migração com `supabase link --project-ref <ref>` e `supabase db push`. Para um ambiente de desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
-2. Habilite login por e-mail. No modelo **Reset Password**, inclua `{{ .Token }}` como código que o usuário digitará no aplicativo. Se confirmação de cadastro estiver ativa, configure o e-mail de confirmação e a URL do site. Use SMTP próprio antes de liberar o cadastro ao público.
-3. Para habilitar o chat, configure `GROQ_API_KEY` e `GROQ_MODEL` como secrets do Supabase. Configure também `GROQ_VISION_MODEL` com um modelo que aceite imagens para ativar a extração do scanner. Publique com `supabase functions deploy agent-chat` e `supabase functions deploy scan-image`. As funções validam o token com Supabase Auth e compartilham uma quota por conta.
+1. Use um projeto Supabase de demonstração para a entrega. Na raiz do repositório, vincule o projeto com `supabase link --project-ref <ref>` e confira as quatro migrações com `supabase db push --dry-run --remote` antes de rodar `supabase db push --remote`. Os exemplos de CLI usam a versão 3. Para desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
+2. Habilite login por e-mail. O modelo [recovery.html](../supabase/templates/recovery.html) já está configurado para a CLI local. No projeto hospedado, use esse conteúdo em **Authentication → Email Templates → Reset Password**. O Supabase bloqueia a personalização do template no plano gratuito com o provedor de e-mail padrão. Use SMTP próprio para publicar o modelo e enviar e-mails fora da equipe do projeto. Se a confirmação de cadastro estiver ativa, configure também a URL de retorno. Para a demonstração sem SMTP, use uma conta de teste previamente confirmada.
+3. Configure `GROQ_API_KEY`, `GROQ_MODEL` e `GROQ_VISION_MODEL` nos segredos das Edge Functions no Supabase. Publique `agent-chat`, `scan-image` e `nutrition-plan` com `supabase functions deploy <nome>` no projeto vinculado. As funções validam a sessão com Supabase Auth e compartilham uma quota por conta.
 4. Em `mobile`, copie `.env.example` para `.env` e preencha a URL e a chave **publicável** do projeto. Aparelhos físicos precisam de uma URL acessível pela rede. Use HTTPS em produção.
 
 ```powershell
 cd mobile
-npm install
+npm ci
 npm start
 ```
 
@@ -25,12 +25,23 @@ Para testar a integração dos agentes com a Agenda, publique a versão atual de
 
 ```powershell
 npm run typecheck
+npm test
 npm run bundle
 ```
 
 Na raiz do repositório, `supabase test db` executa os testes pgTAP contra o Supabase local. Eles cobrem persistência, retry de check-in, validação de limites, isolamento entre contas e exclusão em cascata.
 
 Em dois dispositivos, teste cadastro e confirmação, recuperação por código, login, check-in com duas tarefas, alteração e conclusão na agenda, pesquisa de notas, chat com e sem contexto, câmera/galeria, CSV, permissões de notificações e retorno à sessão após reiniciar. Use uma segunda conta para verificar o isolamento. Teste exclusão com uma conta descartável.
+
+## APK de demonstração
+
+1. Clone o repositório inteiro. Execute os comandos do Expo dentro de `mobile/`. O Metro inclui os validadores compartilhados em `../src/lib`.
+2. Entre na conta Expo com `npx eas-cli login`. Se o projeto ainda precisar ser vinculado, use `npx eas-cli init` e selecione o projeto da equipe.
+3. No ambiente **preview** do projeto EAS, configure `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` com os valores do Supabase de demonstração.
+4. Gere o APK assinado com `npx eas-cli build --platform android --profile preview`. O primeiro build pode solicitar a criação ou a seleção da chave de assinatura Android.
+5. Instale o APK em um Android e valide login, check-in, Agenda, chat, scanner e retomada de sessão. Prepare uma conta confirmada com dados fictícios para a banca.
+
+O perfil `preview` produz um APK de distribuição interna. A publicação em lojas tem um fluxo próprio de assinatura e revisão. Consulte a documentação de [APK no Expo](https://docs.expo.dev/build-reference/apk/) e de [migrações do Supabase](https://supabase.com/docs/guides/local-development/database-migrations).
 
 ## Dados e escopo
 

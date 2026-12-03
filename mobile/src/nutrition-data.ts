@@ -1,4 +1,5 @@
-import { validDay, validTime, type Event } from "./backend"
+import type { Event } from "./backend"
+import { validDay, validOptionalTime } from "./local-date"
 
 export type Food = { name: string; portion: string; alternatives: string }
 export type Meal = { id: string; name: string; time: string; notes: string; foods: Food[] }
@@ -82,7 +83,7 @@ export function confirmPlan(plan: NutritionPlan): NutritionPlan {
   if (!normalized.name || !normalized.meals.length)
     throw new Error("Informe o nome do plano e adicione uma refeição.")
   for (const meal of normalized.meals) {
-    if (!meal.name || !validTime(meal.time) || !meal.foods.length || meal.foods.some(food => !food.name))
+    if (!meal.name || !validOptionalTime(meal.time) || !meal.foods.length || meal.foods.some(food => !food.name))
       throw new Error("Revise o nome, o horário (HH:MM) e os alimentos de cada refeição.")
   }
   if (new TextEncoder().encode(JSON.stringify(normalized)).length > 18_000)
@@ -110,7 +111,7 @@ export function verifyPlanSource(plan: NutritionPlan, source: string) {
       }
     }
     if (meal.time) {
-      if (!validTime(meal.time)) throw new Error("A IA retornou um horário inválido. Revise o plano manualmente.")
+      if (!validOptionalTime(meal.time)) throw new Error("A IA retornou um horário inválido. Revise o plano manualmente.")
       const [hour, minute] = meal.time.split(":")
       const expression = minute === "00"
         ? "(?:\\s*:\\s*00|\\s*h(?:\\s*00)?(?!\\s*\\d))"

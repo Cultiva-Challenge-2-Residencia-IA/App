@@ -2,6 +2,7 @@
   "expo": {
     "name": "Cultiva",
     "slug": "cultiva",
+    "version": "1.0.0",
     "scheme": "cultiva",
     "platforms": [
       "ios",

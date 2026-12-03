@@ -17,3 +17,7 @@ export function validDay(day: string) {
 export function activityDay(day: unknown, createdAt: string) {
   return typeof day === "string" && validDay(day) ? day : localDay(new Date(createdAt))
 }
+
+export function validOptionalTime(time: string) {
+  return !time || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
+}

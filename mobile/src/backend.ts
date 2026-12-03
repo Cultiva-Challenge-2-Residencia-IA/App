@@ -1,7 +1,7 @@
 import "react-native-url-polyfill/auto"
 import Storage from "expo-sqlite/kv-store"
 import { createClient } from "@supabase/supabase-js"
-export { localDay, stepDay, validDay } from "./local-date"
+export { localDay, stepDay, validDay, validOptionalTime as validTime } from "./local-date"
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
@@ -92,10 +92,6 @@ export function client() {
 
 export function fail(error: { message: string } | null) {
   if (error) throw new Error(error.message)
-}
-
-export function validTime(time: string) {
-  return !time || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
 }
 
 export async function rows<T>(
