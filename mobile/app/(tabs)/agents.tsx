@@ -92,6 +92,9 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       role: "assistant",
       content: data.message,
       model: data.model,
+      response_type: typeof data.responseType === "string" ? data.responseType : null,
+      response_id: typeof data.responseId === "string" ? data.responseId : null,
+      citations: Array.isArray(data.citations) ? data.citations : null,
       in_reply_to: id,
     }, { onConflict: "in_reply_to", ignoreDuplicates: true })
     fail(saveError)

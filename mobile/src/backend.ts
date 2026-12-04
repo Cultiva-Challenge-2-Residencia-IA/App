@@ -70,11 +70,24 @@ export type Note = {
   body: string
   created_at: string
 }
+export type Citation = {
+  numero?: number | null
+  fonte: string
+  organizacao?: string | null
+  ano?: number | null
+  url?: string | null
+  secao?: string | null
+  pagina?: number | null
+}
 export type Message = {
   id: string
   agent: Agent
   role: "user" | "assistant"
   content: string
+  model?: string | null
+  response_type?: string | null
+  response_id?: string | null
+  citations?: Citation[] | null
   created_at: string
 }
 export type Event = {

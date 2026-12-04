@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from "react"
-import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native"
+import { ActivityIndicator, FlatList, Keyboard, Linking, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native"
 import { MotionPressable } from "./motion"
 import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg"
 import { AgentMenu, type MenuAction } from "./agent-workspace"
@@ -155,6 +155,33 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
                     {assistant && <Text style={[styles.byline, { color: colors.muted }]}>{agents[agent].title}</Text>}
                     {!!text && (assistant ? <ChatMarkdown text={text} /> :
                       <Text selectable style={[styles.message, { color: tones.onAction }]}>{text}</Text>)}
+                    {assistant && Array.isArray(item.citations) && item.citations.length > 0 && (
+                      <View style={[styles.citations, { borderTopColor: colors.line }]}>
+                        <Text style={[styles.citationsTitle, { color: colors.muted }]}>Fontes</Text>
+                        {item.citations.map((c, idx) => {
+                          const where = [
+                            c.secao?.trim(),
+                            typeof c.pagina === "number" ? `p. ${c.pagina}` : undefined,
+                          ].filter(Boolean).join(" · ")
+                          const label = `${c.numero ? `${c.numero}. ` : ""}${c.fonte}${where ? ` (${where})` : ""}`
+                          const safeUrl = typeof c.url === "string" && /^https?:\/\//i.test(c.url) ? c.url : undefined
+                          return safeUrl ? (
+                            <Pressable
+                              key={`${item.id}-cit-${idx}`}
+                              accessibilityRole="link"
+                              onPress={() => { void Linking.openURL(safeUrl) }}
+                              style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+                            >
+                              <Text style={[styles.citationLink, { color: colors.ink }]}>{label}</Text>
+                            </Pressable>
+                          ) : (
+                            <Text key={`${item.id}-cit-${idx}`} style={[styles.citationText, { color: colors.muted }]}>
+                              {label}
+                            </Text>
+                          )
+                        })}
+                      </View>
+                    )}
                     {proposal && <Button label="Revisar lembrete" icon="calendar" selected={false} onPress={() => openAgenda(proposal)} />}
                     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
                       <Text style={[styles.timestamp, { color: assistant ? colors.muted : tones.onAction }]}>{timeLabel.format(date)}</Text>
@@ -279,6 +306,10 @@ const styles = StyleSheet.create({
   user: { borderTopRightRadius: 4 },
   message: { fontSize: 15, lineHeight: 21 },
   byline: { fontSize: 12, fontWeight: "700" },
+  citations: { marginTop: 4, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, gap: 4 },
+  citationsTitle: { fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
+  citationLink: { fontSize: 12, lineHeight: 17, textDecorationLine: "underline" },
+  citationText: { fontSize: 12, lineHeight: 17 },
   messageAction: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
   timestamp: { alignSelf: "flex-end", fontSize: 11, marginTop: 1, fontVariant: ["tabular-nums"] },
   welcome: { gap: 12 },

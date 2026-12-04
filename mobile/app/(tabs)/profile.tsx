@@ -73,9 +73,21 @@ export default function Profile() {
     })
   }
 
+  async function syncBackendDeletion(actionName: "delete_conversations" | "delete_account") {
+    const { error } = await client().functions.invoke("agent-chat", { body: { action: actionName } })
+    if (error) {
+      const response = error.context
+      const detail = await response?.json?.().catch(() => undefined)
+      const message = detail?.error ?? detail?.message
+      if (typeof message === "string" && message.trim()) throw new Error(message)
+      throw error
+    }
+  }
+
   function deleteConversations() {
     confirmDelete("Apagar todas as conversas?", "A exclusão do histórico é permanente.", "Apagar conversas", () =>
       void action.run(async () => {
+        await syncBackendDeletion("delete_conversations")
         await remove("messages", "owner", user.id)
         setNotice("Conversas apagadas.")
       }),
@@ -85,6 +97,7 @@ export default function Profile() {
   function deleteAccount() {
     confirmDelete("Excluir conta e dados?", "Esta ação apaga permanentemente os dados da sua conta no Cultiva.", "Excluir conta", () =>
       void action.run(async () => {
+        await syncBackendDeletion("delete_account")
         await clearReminders()
         fail((await client().rpc("delete_my_account")).error)
         fail((await client().auth.signOut({ scope: "local" })).error)

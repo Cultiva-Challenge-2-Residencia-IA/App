@@ -20,6 +20,128 @@ const checkInFields: Record<Agent, string> = {
 const respond = (value: object, status = 200) =>
   Response.json(value, { status })
 
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = ""
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+}
+
+async function signBackendToken(userId: string, secret: string): Promise<string> {
+  const now = Math.floor(Date.now() / 1000)
+  const payload = JSON.stringify({ sub: userId, iat: now, exp: now + 120 })
+  const payloadB64 = toBase64Url(new TextEncoder().encode(payload))
+  const content = `v1.${payloadB64}`
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  )
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(content))
+  return `${content}.${toBase64Url(new Uint8Array(sig))}`
+}
+
+type StructuredCitation = {
+  numero?: number | null
+  fonte: string
+  organizacao?: string | null
+  ano?: number | null
+  url?: string | null
+  secao?: string | null
+  pagina?: number | null
+}
+
+async function callStudyBackend(
+  backendUrl: string,
+  secret: string,
+  userId: string,
+  messageId: string,
+  content: string,
+  useHistory: boolean,
+): Promise<Response> {
+  const token = await signBackendToken(userId, secret)
+  const baseUrl = backendUrl.replace(/\/+$/, "")
+  let response: globalThis.Response
+  try {
+    response = await fetch(`${baseUrl}/chat/estudos`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(45000),
+      body: JSON.stringify({
+        conversa_id: `study:${userId}`,
+        mensagem: content.slice(0, 4000),
+        message_id: messageId,
+        usar_historico: useHistory,
+      }),
+    })
+  } catch {
+    return respond(
+      { error: "O serviço de Estudos está indisponível no momento. Tente novamente em instantes." },
+      502,
+    )
+  }
+  if (!response.ok) {
+    return respond(
+      {
+        error: `O serviço de Estudos está indisponível (HTTP ${response.status}). Tente novamente em instantes.`,
+      },
+      response.status >= 500 ? 502 : response.status,
+    )
+  }
+  const data = await response.json()
+  const message = typeof data?.texto === "string" ? data.texto.trim() : ""
+  if (!message) {
+    return respond(
+      { error: "O serviço de Estudos devolveu uma resposta vazia. Tente novamente." },
+      502,
+    )
+  }
+  const citations: StructuredCitation[] = Array.isArray(data?.citacoes_estruturadas)
+    ? data.citacoes_estruturadas
+        .filter((item: unknown): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === "object" && typeof (item as Record<string, unknown>).fonte === "string")
+        .map((item: Record<string, unknown>) => ({
+          numero: typeof item.numero === "number" ? item.numero : null,
+          fonte: String(item.fonte),
+          organizacao: typeof item.organizacao === "string" ? item.organizacao : null,
+          ano: typeof item.ano === "number" ? item.ano : null,
+          url: typeof item.url === "string" ? item.url : null,
+          secao: typeof item.secao === "string" ? item.secao : null,
+          pagina: typeof item.pagina === "number" ? item.pagina : null,
+        }))
+    : []
+  return respond({
+    message: message.slice(0, 10000),
+    model: "cultiva-estudos",
+    responseType: typeof data?.tipo === "string" ? data.tipo : "agente",
+    responseId: typeof data?.response_id === "string" ? data.response_id : null,
+    citations,
+  })
+}
+
+async function deleteBackendUser(backendUrl: string, secret: string, userId: string): Promise<Response> {
+  const token = await signBackendToken(userId, secret)
+  const baseUrl = backendUrl.replace(/\/+$/, "")
+  try {
+    const response = await fetch(`${baseUrl}/chat/usuarios/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!response.ok) {
+      return respond({ error: "Não foi possível apagar o histórico no servidor de Estudos." }, 502)
+    }
+    const payload = await response.json().catch(() => ({}))
+    return respond({ ok: true, backendDeleted: true, ...payload })
+  } catch {
+    return respond({ error: "Não foi possível conectar ao servidor de Estudos para exclusão." }, 502)
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST")
     return respond({ error: "Método inválido." }, 405)
@@ -45,6 +167,17 @@ Deno.serve(async (request) => {
     if (raw.length > 65536)
       return respond({ error: "Solicitação muito longa." }, 413)
     const body = JSON.parse(raw)
+
+    // Exclusão coordenada entre Supabase e backend Python (LGPD).
+    if (body?.action === "delete_conversations" || body?.action === "delete_account") {
+      const backendUrl = Deno.env.get("CULTIVA_BACKEND_URL")?.trim()
+      const backendSecret = Deno.env.get("CULTIVA_AUTH_SEGREDO")?.trim()
+      if (!backendUrl || !backendSecret) {
+        return respond({ ok: true, backendDeleted: false })
+      }
+      return await deleteBackendUser(backendUrl, backendSecret, user.id)
+    }
+
     const agent = body?.agent as Agent
     const messageId = body?.messageId
     if (
@@ -55,8 +188,6 @@ Deno.serve(async (request) => {
     ) {
       return respond({ error: "Informe o agente e a mensagem." }, 400)
     }
-    const key = Deno.env.get("GROQ_API_KEY")
-    const model = Deno.env.get("GROQ_MODEL")
     const { data: input, error: inputError } = await db
       .from("messages")
       .select("content,created_at")
@@ -66,16 +197,77 @@ Deno.serve(async (request) => {
       .maybeSingle()
     if (inputError || !input)
       return respond({ error: "Mensagem indisponível." }, 404)
+
+    // Idempotência: se já existe resposta persistida para este messageId, devolve sem gastar quota/LLM.
+    const { data: existingReply, error: replyLookupError } = await db
+      .from("messages")
+      .select("content,model,response_type,response_id,citations")
+      .eq("agent", agent)
+      .eq("in_reply_to", messageId)
+      .maybeSingle()
+    if (replyLookupError)
+      return respond({ error: "Falha ao verificar resposta existente." }, 503)
+    if (existingReply) {
+      return respond({
+        message: existingReply.content,
+        model: existingReply.model ?? (agent === "study" ? "cultiva-estudos" : undefined),
+        responseType: existingReply.response_type ?? undefined,
+        responseId: existingReply.response_id ?? undefined,
+        citations: existingReply.citations ?? undefined,
+      })
+    }
+
     const acuteRisk =
       /suic[ií]d|me matar|tirar minha vida|auto[- ]?les[aã]o|n[aã]o quero mais viver/i.test(
         input.content,
       )
-    if (acuteRisk)
+    if (acuteRisk && agent !== "study")
       return respond({
         message:
           "Se você corre risco de se machucar agora, procure o serviço de emergência da sua região ou vá ao pronto atendimento. Peça a uma pessoa de confiança para ficar com você, se puder.",
         model: "local-safety-rule",
       })
+
+    const { data: prefs, error: prefsError } = await db
+      .from("preferences")
+      .select("key,value")
+      .in("key", ["share_checkin", agent + "_history", agent + "_tone"])
+    if (prefsError)
+      return respond({ error: "Falha ao verificar as preferências." }, 503)
+    const values = Object.fromEntries(
+      (prefs ?? []).map((row) => [row.key, row.value]),
+    )
+
+    // Estudos usa exclusivamente o backend Python (Ollama local, ADR 0003), sem fallback para Groq.
+    if (agent === "study") {
+      const backendUrl = Deno.env.get("CULTIVA_BACKEND_URL")?.trim()
+      const backendSecret = Deno.env.get("CULTIVA_AUTH_SEGREDO")?.trim()
+      if (!backendUrl || !backendSecret) {
+        return respond(
+          { error: "O serviço de Estudos ainda precisa ser configurado no servidor." },
+          503,
+        )
+      }
+      const { data: reserved, error: quotaError } = await db.rpc("reserve_chat_request")
+      if (quotaError)
+        return respond({ error: "Falha ao verificar a disponibilidade do chat." }, 503)
+      if (!reserved)
+        return respond(
+          { error: "Limite temporário de mensagens atingido. Tente novamente em instantes." },
+          429,
+        )
+      return await callStudyBackend(
+        backendUrl,
+        backendSecret,
+        user.id,
+        messageId,
+        input.content,
+        values.study_history === true,
+      )
+    }
+
+    const key = Deno.env.get("GROQ_API_KEY")
+    const model = Deno.env.get("GROQ_MODEL")
     if (!key || !model)
       return respond({ error: "O chat ainda precisa ser configurado." }, 503)
     const { data: reserved, error: quotaError } = await db.rpc(
@@ -94,15 +286,6 @@ Deno.serve(async (request) => {
         },
         429,
       )
-    const { data: prefs, error: prefsError } = await db
-      .from("preferences")
-      .select("key,value")
-      .in("key", ["share_checkin", agent + "_history", agent + "_tone"])
-    if (prefsError)
-      return respond({ error: "Falha ao verificar as preferências." }, 503)
-    const values = Object.fromEntries(
-      (prefs ?? []).map((row) => [row.key, row.value]),
-    )
     let history: { role: string ; content: string }[] = []
     if (values[agent + "_history"] === true) {
       const { data, error } = await db
