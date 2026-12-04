@@ -1,49 +1,75 @@
 # Cultiva
 
-O aplicativo React Native para Android e iOS está em [mobile](mobile/README.md). Consulte o [plano de implementação](IMPLEMENTATION_PLAN.md) para acompanhar a migração. As instruções abaixo descrevem o frontend Vite.
+Aplicativo de rotina e bem-estar com check-in, agenda, registros e agentes especializados (Nutrição, Saúde Física, Estudos e Saúde Mental).
 
-Aplicação local-first de rotina e bem-estar, com check-in, agenda, registros e agentes especializados.
+Este repositório tem duas camadas:
 
-## Rodar localmente
+| Pasta | O que é | Estado |
+| --- | --- | --- |
+| [`mobile/`](mobile/README.md) | App React Native para Android e iOS (Expo SDK 58, Expo Router, TypeScript e Supabase). | Versão principal. |
+| `src/`, `index.html`, `vite.config.ts` | Frontend web em Vite, local-first (IndexedDB). | Referência da migração e acesso aos dados locais anteriores. |
+| `supabase/` | Migrações SQL com RLS, testes pgTAP e Edge Functions `agent-chat`, `scan-image` e `nutrition-plan`. | Backend do app mobile. |
 
-Requisitos: Node.js 20+ e pnpm.
+O acompanhamento da migração do Vite para o app nativo está em [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
-```powershell
+## App mobile
+
+Autenticação por e-mail com recuperação por código, check-in diário que gera tarefas, Agenda com lembretes locais, Registros com exportação CSV, notas por agente, chat com os agentes (Groq, por Edge Function) e scanner de foto com revisão manual antes de salvar. Em Nutrição há também plano alimentar com importação de texto ou PDF.
+
+Requisitos: Node.js 22.13 ou superior.
+
+```bash
+cd mobile
+cp .env.example .env   # EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+npm install
+npm start
+```
+
+A configuração do Supabase (migrações, e-mail, secrets do Groq e deploy das funções), a validação em dispositivos e as limitações estão em [`mobile/README.md`](mobile/README.md).
+
+Validação:
+
+```bash
+cd mobile
+npm run typecheck
+npm run bundle
+```
+
+Na raiz, `supabase test db` roda os testes pgTAP contra o Supabase local (exige Docker).
+
+### Pendências do app mobile
+
+- Validar com um projeto Supabase provisionado, provedor de e-mail e modelos Groq de chat e visão.
+- Validar em dispositivos Android e iOS (teclado, câmera, notificações e compartilhamento).
+- Importar os históricos das instalações Vite.
+- Áudio, geração de PDF, fila offline e vitrine de profissionais continuam como evolução do produto.
+- As respostas dos agentes ainda não usam recuperação de fontes aprovadas nem rastreabilidade de prompt e modelo por resposta; a integração com o backend de IA do projeto fica para uma próxima etapa.
+- Detecção automática de risco e encaminhamento para o CVV 188 ainda precisam de uma camada determinística e testes de segurança.
+
+## Frontend web (Vite)
+
+Requisitos: Node.js 22 e pnpm (versões em `.mise.toml`).
+
+```bash
 pnpm install
-Copy-Item .env.example .env
-# edite .env e informe GROQ_API_KEY para habilitar os agentes
+echo "GROQ_API_KEY=<sua chave>" > .env   # habilita os agentes
 pnpm dev
 ```
 
-Abra `http://localhost:8443`.
+Abra `http://localhost:8443`. Sem `GROQ_API_KEY`, o restante do app continua disponível e as conversas com agentes retornam uma indisponibilidade explícita. A chave é usada só pelo middleware do Vite e não vai para o bundle do navegador.
 
-## Validar antes de entregar
-
-```powershell
+```bash
 pnpm exec tsc --noEmit
 pnpm test
 pnpm run build
 ```
 
-Sem `GROQ_API_KEY`, o restante da aplicação continua disponível, mas as conversas com agentes retornam uma indisponibilidade explícita.
+Contas, check-ins, tarefas, mensagens, notas, eventos e preferências ficam no IndexedDB do navegador. O login é local ao dispositivo: não há servidor de contas nem recuperação de senha. Para limpar os dados da conta atual, use **Excluir todos os meus dados** no Perfil.
 
-## Dados e privacidade
+Limitações da versão web:
 
-Contas, check-ins, tarefas, mensagens, notas, eventos e preferências são armazenados no IndexedDB do navegador. O login é local ao dispositivo; não existe servidor de contas ou recuperação remota de senha. A chave do Groq é usada somente pelo middleware do Vite e não é enviada ao bundle do navegador.
-
-Para testar uma conta nova, saia pelo Perfil e selecione **Criar conta** na tela de login. Para limpar completamente os dados da conta atual, use **Excluir todos os meus dados**.
-
-## Status frente aos requisitos
-
-Implementado no MVP local: cadastro/login/logout, onboarding com consentimento geral, check-in validado, tarefas e Agenda em IndexedDB, histórico de eventos, notas e conversas persistidas por agente, scanner com câmera/galeria e confirmação manual, preferências persistidas, exportação CSV, exclusão local e modo offline básico.
-
-Limitações conhecidas antes de uma submissão de produção:
-
-- não há recuperação de senha por e-mail nem servidor de contas;
-- o scanner ainda não envia imagem para OCR/visão; ele oferece revisão manual local;
-- ainda não há entrada de áudio, leitura de PDF, geração de PDF ou notificações agendadas;
-- as respostas dos agentes não têm recuperação de fontes aprovada nem rastreabilidade de prompt/modelo por resposta;
-- detecção automática de risco e encaminhamento para CVV 188 ainda precisam de uma camada determinística e testes de segurança;
-- o serviço offline usa cache de shell, sem fila de sincronização;
-- exclusão e exportação cobrem o dispositivo atual; não existe provedor remoto para confirmar remoção;
-- a área de profissionais/vitrine está fora do MVP local.
+- o scanner oferece só revisão manual local, sem OCR ou visão;
+- não há áudio, leitura ou geração de PDF, nem notificações agendadas;
+- o modo offline usa cache de shell, sem fila de sincronização;
+- exclusão e exportação cobrem apenas o dispositivo atual;
+- a área de profissionais está fora do MVP.
