@@ -8,3 +8,7 @@ node_modules/
 credentials.json
 *.jks
 *.keystore
+
+# Pastas nativas geradas pelo expo prebuild (Continuous Native Generation)
+/android/
+/ios/
