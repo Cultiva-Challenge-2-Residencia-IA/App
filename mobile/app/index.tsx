@@ -8,11 +8,12 @@ import { BotanicalEtching } from "../src/today-art"
 import { Button, Field, Page, Status, tones, useAction, usePalette } from "../src/ui"
 import { validateRegistration } from "../../src/lib/validation"
 
-type Mode = "login" | "register" | "recover" | "verify"
+type Mode = "login" | "register" | "confirm" | "recover" | "verify"
 
 const accessCopy = {
   login: { title: "Entre na sua conta", submit: "Entrar" },
   register: { title: "Crie sua conta", submit: "Criar conta" },
+  confirm: { title: "Confirme seu e-mail", submit: "Confirmar e entrar" },
   recover: { title: "Recupere seu acesso", submit: "Enviar código" },
   verify: { title: "Escolha uma nova senha", submit: "Atualizar senha" },
 }
@@ -80,7 +81,7 @@ function Access() {
       const auth = client().auth
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
         throw new Error("Informe um e-mail válido.")
-      if (mode !== "recover" && password.length < 6)
+      if (mode !== "recover" && mode !== "confirm" && password.length < 6)
         throw new Error("A senha precisa ter pelo menos 6 caracteres.")
       if (mode === "login")
         fail(
@@ -99,9 +100,23 @@ function Access() {
         })
         fail(error)
         if (!data.session) {
-          setNotice("Confirme o cadastro pelo e-mail recebido e depois entre.")
-          setMode("login")
+          setNotice("Digite o código enviado por e-mail para ativar a conta.")
+          setMode("confirm")
         }
+      }
+      if (mode === "confirm") {
+        if (!/^\d{6,10}$/.test(code.trim()))
+          throw new Error("Informe o código recebido.")
+        fail(
+          (
+            await auth.verifyOtp({
+              email: address,
+              token: code.trim(),
+              type: "signup",
+            })
+          ).error,
+        )
+        setCode("")
       }
       if (mode === "recover") {
         fail((await auth.resetPasswordForEmail(address)).error)
@@ -148,11 +163,11 @@ function Access() {
             returnKeyType={mode === "recover" ? "go" : undefined}
             onSubmitEditing={mode === "recover" ? submit : undefined}
           />
-          {mode === "verify" && (
+          {(mode === "verify" || mode === "confirm") && (
             <Field label="Código do e-mail" value={code} onChangeText={setCode} keyboardType="number-pad"
               maxLength={10} autoComplete="one-time-code" />
           )}
-          {mode !== "recover" && (
+          {mode !== "recover" && mode !== "confirm" && (
             <View style={styles.password}>
               <Field
                 label={mode === "verify" ? "Nova senha" : "Senha"}

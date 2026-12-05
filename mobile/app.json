@@ -2,14 +2,15 @@
   "expo": {
     "name": "Cultiva",
     "slug": "cultiva",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "scheme": "cultiva",
     "platforms": [
       "ios",
       "android"
     ],
     "android": {
-      "package": "br.com.cultiva.app"
+      "package": "br.com.cultiva.app",
+      "versionCode": 2
     },
     "ios": {
       "bundleIdentifier": "br.com.cultiva.app"
