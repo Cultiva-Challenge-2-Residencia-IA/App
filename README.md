@@ -14,7 +14,7 @@ O acompanhamento da migração do Vite para o app nativo está em [`IMPLEMENTATI
 
 ## App mobile
 
-Autenticação por e-mail com recuperação por código, check-in diário que gera tarefas, Agenda com lembretes locais, Registros com exportação CSV, notas por agente, chat com os agentes (Groq, por Edge Function) e scanner de foto com revisão manual antes de salvar. Em Nutrição há também plano alimentar com importação de texto ou PDF.
+Autenticação por e-mail com recuperação por código, check-in diário que gera tarefas, Agenda com lembretes locais, Registros com exportação CSV, notas por agente, chat de Nutrição e Saúde física (chamada direta à API de IA do Cultiva, com o JWT do Supabase; Saúde mental e Estudos em desenvolvimento) e scanner de foto com revisão manual antes de salvar. Em Nutrição há também plano alimentar com importação de texto ou PDF.
 
 Requisitos: Node.js 22.13 ou superior.
 
@@ -25,7 +25,7 @@ npm install
 npm start
 ```
 
-A configuração do Supabase (migrações, e-mail, secrets do Groq e deploy das funções), a validação em dispositivos e as limitações estão em [`mobile/README.md`](mobile/README.md).
+A configuração do Supabase (migrações, e-mail e endereço da API de IA), a validação em dispositivos e as limitações estão em [`mobile/README.md`](mobile/README.md).
 
 Validação:
 
@@ -39,7 +39,7 @@ Na raiz, `supabase test db` roda os testes pgTAP contra o Supabase local (exige 
 
 ### Pendências do app mobile
 
-- Validar com um projeto Supabase provisionado, provedor de e-mail e modelos Groq de chat e visão.
+- Validar com um projeto Supabase provisionado, provedor de e-mail e a API de IA do Cultiva.
 - Validar em dispositivos Android e iOS (teclado, câmera, notificações e compartilhamento).
 - Importar os históricos das instalações Vite.
 - Áudio, geração de PDF, fila offline e vitrine de profissionais continuam como evolução do produto.

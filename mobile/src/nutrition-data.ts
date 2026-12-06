@@ -99,27 +99,33 @@ function comparable(value: string) {
     .replace(/[^a-z0-9/]+/g, " ").trim()
 }
 
-export function verifyPlanSource(plan: NutritionPlan, source: string) {
+export type SourceIssue = { mealId: string; foodIndex?: number; field: "name" | "portion" | "alternatives" | "time" }
+
+/** Itens do plano que não aparecem no texto da fonte. Não bloqueia: o rascunho abre com esses itens marcados. */
+export function planSourceIssues(plan: NutritionPlan, source: string): SourceIssue[] {
   const document = " " + comparable(source) + " "
-  if (!source.trim()) throw new Error("A fonte da interpretação está indisponível.")
+  const found = (value: string) => {
+    const candidate = comparable(value)
+    return !candidate || (!!source.trim() && document.includes(" " + candidate + " "))
+  }
+  const issues: SourceIssue[] = []
   for (const meal of plan.meals) {
-    for (const food of meal.foods) {
-      for (const field of [food.name, food.portion, ...food.alternatives.split("\n")]) {
-        const candidate = comparable(field)
-        if (candidate && !document.includes(" " + candidate + " "))
-          throw new Error("A IA retornou um item ou uma porção que não aparece na fonte. Confira o documento ou preencha o plano manualmente.")
-      }
-    }
+    meal.foods.forEach((food, foodIndex) => {
+      if (!found(food.name)) issues.push({ mealId: meal.id, foodIndex, field: "name" })
+      if (!found(food.portion)) issues.push({ mealId: meal.id, foodIndex, field: "portion" })
+      if (!food.alternatives.split("\n").every(found)) issues.push({ mealId: meal.id, foodIndex, field: "alternatives" })
+    })
     if (meal.time) {
-      if (!validOptionalTime(meal.time)) throw new Error("A IA retornou um horário inválido. Revise o plano manualmente.")
       const [hour, minute] = meal.time.split(":")
       const expression = minute === "00"
         ? "(?:\\s*:\\s*00|\\s*h(?:\\s*00)?(?!\\s*\\d))"
         : "(?:\\s*[:h]\\s*" + minute + ")"
-      if (!new RegExp("(?:^|[^0-9])0?" + Number(hour) + expression + "(?!\\d)", "i").test(source))
-        throw new Error("A IA retornou um horário sem correspondência na fonte. Revise o plano manualmente.")
+      const valid = validOptionalTime(meal.time) &&
+        new RegExp("(?:^|[^0-9])0?" + Number(hour) + expression + "(?!\\d)", "i").test(source)
+      if (!valid) issues.push({ mealId: meal.id, field: "time" })
     }
   }
+  return issues
 }
 
 export function readPlan(value: unknown): NutritionPlan | undefined {

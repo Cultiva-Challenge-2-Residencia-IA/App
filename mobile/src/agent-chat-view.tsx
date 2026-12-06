@@ -10,6 +10,8 @@ import { AgentMonogram } from "./today-art"
 import { Button, Status, tones, usePalette } from "./ui"
 import { agendaSuggestion, type TaskDraft } from "./agenda-suggestions"
 import { ChatMarkdown } from "./chat-markdown"
+import { ChatSources } from "./chat-sources"
+import { separarFontes } from "./ia-core"
 
 type Suggestion = { label: string; icon: IconName; prompt: string }
 const prompts: Record<Agent, Suggestion[]> = {
@@ -71,7 +73,7 @@ function ChatGrid() {
   )
 }
 
-export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, openAgenda, actions, saveNote }: {
+export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, openAgenda, actions, saveNote, unavailable }: {
   saveNote: (message: Message, text: string) => void
   agent: Agent
   messages?: Message[]
@@ -84,6 +86,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   refresh: () => void
   openAgenda: (draft: TaskDraft) => void
   actions: MenuAction[]
+  unavailable?: boolean
 }) {
   const colors = usePalette()
   const user = useAccount()
@@ -99,7 +102,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
     : ""
   const last = messages?.at(-1)
   const editing = draft.trim().length > 0
-  const canSend = !busy && editing
+  const canSend = !busy && editing && !unavailable
 
   function submit() {
     if (!canSend) return
@@ -139,9 +142,10 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
             const previous = messages?.[index - 1]
             const newDay = !previous || localDay(new Date(previous.created_at)) !== day
             const assistant = item.role === "assistant"
+            const { texto: body, fontes } = assistant ? separarFontes(item.content) : { texto: item.content, fontes: [] }
             const { text, draft: proposal } = assistant
-              ? agendaSuggestion(agent, item.content)
-              : { text: item.content, draft: undefined }
+              ? agendaSuggestion(agent, body)
+              : { text: body, draft: undefined }
             return (
               <View style={styles.messageGroup}>
                 {newDay && (
@@ -155,6 +159,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
                     {assistant && <Text style={[styles.byline, { color: colors.muted }]}>{agents[agent].title}</Text>}
                     {!!text && (assistant ? <ChatMarkdown text={text} /> :
                       <Text selectable style={[styles.message, { color: tones.onAction }]}>{text}</Text>)}
+                    {assistant && <ChatSources sources={fontes} />}
                     {proposal && <Button label="Revisar lembrete" icon="calendar" selected={false} onPress={() => openAgenda(proposal)} />}
                     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
                       <Text style={[styles.timestamp, { color: assistant ? colors.muted : tones.onAction }]}>{timeLabel.format(date)}</Text>
@@ -228,7 +233,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
         <TextInput
           ref={input}
           accessibilityLabel="Mensagem para o agente"
-          placeholder="Mensagem para o agente…"
+          placeholder={unavailable ? "Chat em desenvolvimento" : "Mensagem para o agente…"}
           placeholderTextColor={colors.muted}
           value={draft}
           onChangeText={changeDraft}
@@ -236,7 +241,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
           onBlur={() => setComposerFocused(false)}
           multiline
           maxLength={4000}
-          editable={!busy}
+          editable={!busy && !unavailable}
           style={[styles.input, {
             color: colors.ink,
             backgroundColor: colors.surface,

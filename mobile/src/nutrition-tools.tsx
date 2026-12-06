@@ -155,12 +155,12 @@ export function NutritionTools({ openChat, scanner, startImport, acceptImport }:
   }
 
   function archivePlan() {
-    Alert.alert("Desativar o plano atual?", "Os registros de consumo continuam no histórico.", [
+    Alert.alert("Apagar o plano atual?", "Os registros de consumo continuam no histórico.", [
       { text: "Cancelar", style: "cancel" },
-      { text: "Desativar", style: "destructive", onPress: () => void action.run(async () => {
+      { text: "Apagar", style: "destructive", onPress: () => void action.run(async () => {
         await preferences.save("nutrition_plan", null)
         setShowPlan(false)
-        setNotice("Plano desativado.")
+        setNotice("Plano apagado.")
       }) },
     ])
   }
@@ -191,7 +191,7 @@ export function NutritionTools({ openChat, scanner, startImport, acceptImport }:
           <Row>
             <Button label="Revisar plano" icon="edit" selected={false} onPress={() => setMode("edit")} />
             <Button label="Importar novo" icon="scan" selected={false} onPress={() => start()} />
-            <Button label="Desativar plano" selected={false} disabled={action.busy} onPress={archivePlan} />
+            <Button label="Apagar plano" selected={false} disabled={action.busy} onPress={archivePlan} />
           </Row>
         </Card>}
         <View style={[styles.header, horizontal && styles.horizontal]}>

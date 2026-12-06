@@ -46,7 +46,10 @@ export function Preferences({ children }: { children: ReactNode }) {
       : themes.punk
   async function save(key: string, value: unknown) {
     await preference(key, value)
-    setValues((current) => ({ ...current, [key]: value }))
+    setValues((current) => {
+      const { [key]: _removida, ...resto } = current ?? {}
+      return value === null ? resto : { ...resto, [key]: value }
+    })
   }
   return (
     <Context.Provider value={{ values, save }}>

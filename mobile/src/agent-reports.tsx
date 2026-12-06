@@ -1,8 +1,9 @@
 import { useState } from "react"
+import { Alert } from "react-native"
 import { useRouter } from "expo-router"
 import { randomUUID } from "expo-crypto"
 import { agendaDraft } from "./agenda-suggestions"
-import { put, type Agent, type Event } from "./backend"
+import { put, remove, type Agent, type Event } from "./backend"
 import { Button, Card, Copy, Field, Row, Status, useAction } from "./ui"
 
 const reportTools = {
@@ -106,6 +107,17 @@ export function AgentReports({ agent, events, refresh, openChat, makeCard }: {
             "\nUse o trecho abaixo como referência.\n\n" + report.text.slice(0, 2800),
           )} />
           <Copy muted label="Você pode revisar o trecho na conversa antes de enviar ao agente." />
+          <Button label="Excluir relatório" selected={false} disabled={action.busy} onPress={() => Alert.alert(
+            "Excluir o relatório?", "\"" + report.title + "\" será apagado definitivamente. Cópias salvas em Notas não são afetadas.", [
+              { text: "Cancelar", style: "cancel" },
+              { text: "Excluir", style: "destructive", onPress: () => void action.run(async () => {
+                await remove("events", "id", report.id)
+                setSelected(undefined)
+                setShowText(false)
+                setNotice("Relatório excluído.")
+                await refresh()
+              }) },
+            ])} />
           <Row>
             <Button label="Salvar cópia em Notas" icon="note" selected={false} disabled={action.busy} onPress={() => void action.run(async () => {
               await put("notes", { agent, title: report.title, body: report.text })

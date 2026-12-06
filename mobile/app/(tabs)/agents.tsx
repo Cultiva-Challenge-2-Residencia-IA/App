@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
 import { Alert, Image, View } from "react-native"
 import * as ImagePicker from "expo-image-picker"
+import * as DocumentPicker from "expo-document-picker"
 import { AgentDirectory } from "../../src/agent-directory"
 import { StudyTools, type FocusSession } from "../../src/study-tools"
 import { NutritionTools } from "../../src/nutrition-tools"
@@ -16,6 +17,7 @@ import { File } from "expo-file-system"
 import { randomUUID } from "expo-crypto"
 import {
   agents,
+  chatInDevelopment,
   client,
   fail,
   localDay,
@@ -26,6 +28,7 @@ import {
   type Message,
 } from "../../src/backend"
 import { usePreferences } from "../../src/preferences"
+import { apagarCopia, chamarIA, comConsentimento, comFontes, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { agendaDraft, type TaskDraft } from "../../src/agenda-suggestions"
 import {
   Button,
@@ -36,6 +39,8 @@ import {
   Status,
   useAction,
 } from "../../src/ui"
+
+const chatPath = { nutrition: "nutricao", physical: "saude-fisica" } as const
 
 function Chat({ agent, draft, setDraft, changeTab }: {
   agent: Agent
@@ -70,28 +75,23 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       await load()
       return
     }
-    const { data, error } = await database.functions.invoke("agent-chat", {
-      body: { agent, messageId: id, localDay: localDay() },
-    })
-    if (error) {
-      const response = error.context
-      const detail = await response?.json?.().catch(() => undefined)
-      if (response?.status === 404 && (detail?.code === "NOT_FOUND" || detail?.message === "Requested function was not found" ||
-        response.headers?.get("sb-error-code") === "NOT_FOUND")) {
-        throw new Error("O serviço do chat ainda não está publicado no projeto Supabase deste app.")
-      }
-      const message = detail?.error ?? detail?.message
-      if (typeof message === "string" && message.trim()) throw new Error(message)
-      if (response?.status === 401) throw new Error("Sua sessão precisa ser renovada. Entre novamente para usar o chat.")
-      if (typeof response?.status === "number") throw new Error("O serviço do chat devolveu HTTP " + response.status + ".")
-      throw error
-    }
-    if (!data?.message) throw new Error("O agente devolveu uma resposta vazia.")
+    const { data: pergunta, error: questionError } = await database.from("messages")
+      .select("content").eq("id", id).maybeSingle()
+    fail(questionError)
+    if (!pergunta?.content) throw new Error("A mensagem não foi encontrada.")
+    const sessao = (await database.auth.getSession()).data.session
+    if (!sessao) throw new Error("Sua sessão expirou. Entre novamente para usar o chat.")
+    const data = await chamarIA<{ texto: string; citacoes?: string[] }>(
+      "/chat/" + chatPath[agent as keyof typeof chatPath],
+      { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content },
+      { timeoutMs: timeouts.chat },
+    )
+    if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
     const { error: saveError } = await database.from("messages").upsert({
       agent,
       role: "assistant",
-      content: data.message,
-      model: data.model,
+      content: comFontes(data.texto, data.citacoes),
+      model: "cultiva-backend",
       in_reply_to: id,
     }, { onConflict: "in_reply_to", ignoreDuplicates: true })
     fail(saveError)
@@ -156,6 +156,7 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       draft={draft}
       changeDraft={setDraft}
       busy={action.busy}
+      unavailable={chatInDevelopment.includes(agent)}
       error={action.error}
       send={send}
       retry={() => { if (last?.role === "user") void action.run(() => reply(last.id)) }}
@@ -177,6 +178,7 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
   const [title, setTitle] = useState("")
   const [details, setDetails] = useState("")
   const [notice, setNotice] = useState<"review" | "saved">()
+  const [mode, setMode] = useState<"rotulo" | "documento">("rotulo")
   const action = useAction()
   function pick(camera: boolean) {
     void action.run(async () => {
@@ -191,6 +193,30 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
       if (!result.canceled) {
         setPhoto(result.assets[0])
         setNotice(undefined)
+      }
+    })
+  }
+  function pickPdf() {
+    void action.run(async () => {
+      const result = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true })
+      if (result.canceled) return
+      const asset = result.assets[0]
+      const original = new File(asset.uri)
+      try {
+        if (original.size > 2_000_000) throw new Error("Selecione um PDF de até 2 MB.")
+        const data = await chamarIA<{ texto?: string }>(
+          "/multimodal/pdf/texto",
+          formulario({ arquivo: { uri: asset.uri, name: asset.name, type: "application/pdf" } }),
+          { timeoutMs: timeouts.transcricao },
+        )
+        if (typeof data.texto !== "string" || !data.texto.trim()) throw new Error("O PDF não retornou texto.")
+        setPhoto(undefined)
+        setMode("documento")
+        setDetails(data.texto.slice(0, 4000))
+        if (!title.trim()) setTitle(asset.name.replace(/\.pdf$/i, "").slice(0, 200))
+        setNotice("review")
+      } finally {
+        apagarCopia(original)
       }
     })
   }
@@ -209,63 +235,76 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
           disabled={action.busy}
           onPress={() => pick(false)}
         />
+        <Button
+          label="PDF"
+          disabled={action.busy}
+          onPress={pickPdf}
+        />
       </Row>
-      {photo && (
+      {(photo || !!details) && (
         <>
-          <Image
-            accessibilityLabel="Imagem selecionada"
-            source={{ uri: photo.uri }}
-            resizeMode="contain"
-            style={{ width: "100%", height: 200 }}
-          />
-          <Button
-            label="Enviar foto para extrair texto"
-            selected={false}
-            disabled={action.busy}
-            onPress={() =>
-              Alert.alert(
-                "Enviar foto ao provedor de visão?",
-                "O Groq recebe a imagem para sugerir um texto. Você poderá revisar o resultado antes de salvar.",
-                [
-                  { text: "Cancelar", style: "cancel" },
-                  {
-                    text: "Enviar",
-                    onPress: () =>
-                      void action.run(async () => {
-                        const file = new File(photo.uri)
-                        const mime = photo.mimeType || file.type
-                        if (
-                          !["image/jpeg", "image/png", "image/webp"].includes(
-                            mime,
-                          )
-                        )
-                          throw new Error(
-                            "Use JPEG, PNG ou WebP para extração automática.",
-                          )
-                        if (file.size > 3_000_000)
-                          throw new Error(
-                            "Selecione uma imagem de até 3 MB ou faça a revisão manual.",
-                          )
-                        const { data, error } = await client().functions.invoke(
-                          "scan-image",
-                          { body: { mime, image: await file.base64() } },
-                        )
-                        if (error) {
-                          const detail = await error.context
-                            ?.json?.()
-                            .catch(() => undefined)
-                          throw new Error(detail?.error ?? error.message)
-                        }
-                        if (!data?.details)
-                          throw new Error("O scanner não retornou texto.")
-                        setDetails(data.details)
-                        setNotice("review")
-                      }),
-                  },
-                ],
-              )
-            }
-          />
+          {photo && (
+            <>
+            <Image
+              accessibilityLabel="Imagem selecionada"
+              source={{ uri: photo.uri }}
+              resizeMode="contain"
+              style={{ width: "100%", height: 200 }}
+            />
+            <Row>
+              <Button
+                label="Rótulo nutricional"
+                selected={mode === "rotulo"}
+                disabled={action.busy}
+                onPress={() => setMode("rotulo")}
+              />
+              <Button
+                label="Documento"
+                selected={mode === "documento"}
+                disabled={action.busy}
+                onPress={() => setMode("documento")}
+              />
+            </Row>
+            <Button
+              label={mode === "rotulo" ? "Ler o rótulo" : "Transcrever o documento"}
+              selected={false}
+              disabled={action.busy}
+              onPress={() =>
+                void action.run(async () => {
+                  const mime = photo.mimeType || new File(photo.uri).type
+                  if (!["image/jpeg", "image/png"].includes(mime))
+                    throw new Error("Use uma foto JPEG ou PNG.")
+                  if ((photo.fileSize ?? new File(photo.uri).size) > 9_000_000)
+                    throw new Error("Selecione uma imagem de até 9 MB.")
+                  const arquivo = { uri: photo.uri, name: mime === "image/png" ? "foto.png" : "foto.jpg", type: mime }
+                  if (mode === "rotulo") {
+                    const rotulo = await chamarIA<Rotulo>(
+                      "/multimodal/imagem/rotulo",
+                      formulario({ arquivo, explicar: false }),
+                      { timeoutMs: timeouts.rotulo },
+                    )
+                    const texto = formatarRotulo(rotulo)
+                    if (!texto.trim()) throw new Error("Não foi possível ler o rótulo.")
+                    setDetails(texto)
+                    if (!title.trim()) setTitle("Rótulo nutricional")
+                  } else {
+                    const resultado = await comConsentimento(permitirExterno =>
+                      chamarIA<{ texto: string; avisos?: string[]; resposta_fixa?: string | null }>(
+                        "/multimodal/imagem/documento/transcricao",
+                        formulario({ arquivo, permitir_externo: permitirExterno }),
+                        { timeoutMs: timeouts.transcricao },
+                      ),
+                    )
+                    if (!resultado.texto) throw new Error(resultado.resposta_fixa ?? "Não encontrei texto na foto.")
+                    setDetails([resultado.texto, ...(resultado.avisos ?? [])].join("\n\n"))
+                    if (!title.trim()) setTitle("Documento")
+                  }
+                  setNotice("review")
+                })
+              }
+            />
+            </>
+          )}
           <Field
             label="Título"
             value={title}
@@ -292,6 +331,7 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
                     agent,
                     title: title.trim(),
                     details: details.trim(),
+                    kind: mode,
                   },
                 })
                 setPhoto(undefined)
@@ -308,7 +348,9 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
       {notice === "saved" && (
         <>
           <Copy label="Registro salvo." />
-          <Button label={agent === "nutrition" ? "Usar no acompanhamento" : "Usar em Ferramentas"} icon="note" selected={false} onPress={onUseReport} />
+          {mode === "documento" && (
+            <Button label={agent === "nutrition" ? "Usar no acompanhamento" : "Usar em Ferramentas"} icon="note" selected={false} onPress={onUseReport} />
+          )}
         </>
       )}
     </Card>
@@ -318,24 +360,11 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
 function Settings({ agent }: { agent: Agent }) {
   const { values, save } = usePreferences()
   const action = useAction()
-  const history = values[agent + "_history"] === true
   const tone =
     values[agent + "_tone"] === "Objetivo" ? "Objetivo" : "Acolhedor e direto"
   return (
     <Card>
       <Copy heading label="Preferências do agente" />
-      <Button
-        label={
-          history
-            ? "✓ Usar histórico nas respostas"
-            : "Usar histórico nas respostas"
-        }
-        selected={history}
-        disabled={action.busy}
-        onPress={() =>
-          void action.run(() => save(agent + "_history", !history))
-        }
-      />
       <Copy label="Tom da conversa" />
       <Row>
         {["Acolhedor e direto", "Objetivo"].map((item) => (
