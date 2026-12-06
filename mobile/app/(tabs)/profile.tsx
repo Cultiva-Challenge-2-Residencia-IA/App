@@ -41,6 +41,7 @@ export default function Profile() {
   const consent = typeof user.user_metadata.consent_at === "string" ? Date.parse(user.user_metadata.consent_at) : NaN
   const contact = values.contact as { name?: string; phone?: string } | null | undefined
   const sharing = values.share_checkin === true
+  const sharingChats = values.share_conversations === true
   const theme = typeof values.theme === "string" && Object.hasOwn(themes, values.theme)
     ? values.theme as ThemeName
     : "punk"
@@ -61,6 +62,10 @@ export default function Profile() {
 
   function changeSharing(value: boolean) {
     void action.run(() => save("share_checkin", value))
+  }
+
+  function changeSharingChats(value: boolean) {
+    void action.run(() => save("share_conversations", value))
   }
 
   function saveContact() {
@@ -134,6 +139,7 @@ export default function Profile() {
         <SettingsRow icon="record" title="Dados e privacidade" description="Consentimento e uso das informações"
           open={() => open("privacy")} />
         <SettingsToggle label="Compartilhar check-in com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
+        <SettingsToggle label="Compartilhar conversas com a equipe" enabled={sharingChats} disabled={action.busy} change={changeSharingChats} />
       </ProfileSection>
 
       {!panel && status()}
@@ -192,9 +198,11 @@ export default function Profile() {
               <ProfileSection>
                 <Copy heading label="Consentimento e compartilhamento" />
                 {Number.isFinite(consent) && <Copy muted label={"Aceite no cadastro em " + consentFormat.format(consent)} />}
-                <Copy label="Sua mensagem é enviada ao provedor do chat. Com o compartilhamento de check-in ativo, cada agente recebe apenas dados pertinentes ao seu tema, como humor e estresse para Saúde mental." />
+                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a um provedor externo, nos Estados Unidos, só durante a sessão. Com o compartilhamento de check-in ativo, cada agente recebe apenas dados pertinentes ao seu tema, como humor e estresse para Saúde mental." />
                 <SettingsToggle label="Compartilhar check-in com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
-                <Copy muted label="Ative o histórico nos ajustes de cada agente para incluir mensagens anteriores. Notas, documentos, anexos e observações privadas só entram na conversa quando você compartilha o conteúdo." />
+                <Copy label="Compartilhar conversas com a equipe é opcional e vem desligado. Ligado, o texto das suas conversas, com dados pessoais mascarados, pode ser visto pela equipe do Cultiva numa ferramenta de análise nos Estados Unidos, para melhorar as respostas. Desligado, a equipe vê só dados técnicos, como tempo de resposta e se houve citação, sem o texto. Você pode desligar quando quiser. Mensagens em que o app detecta risco nunca têm o texto compartilhado." />
+                <SettingsToggle label="Compartilhar conversas com a equipe" enabled={sharingChats} disabled={action.busy} change={changeSharingChats} />
+                <Copy muted label="Cada agente lembra a conversa anterior para entender perguntas curtas; apagar as conversas pelo Perfil também apaga esse histórico. Notas, documentos, anexos e observações privadas só entram na conversa quando você compartilha o conteúdo." />
               </ProfileSection>
               <ProfileSection>
                 <Copy heading label="Exclusão de dados" />
