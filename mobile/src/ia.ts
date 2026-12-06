@@ -1,7 +1,7 @@
 import { Alert } from "react-native"
 import { File, Paths } from "expo-file-system"
 import { client } from "./backend"
-import { IaLocalIndisponivel, requisitar } from "./ia-core"
+import { comConsentimentoDaSessao, requisitar, type ContextoDaIa } from "./ia-core"
 
 export * from "./ia-core"
 
@@ -32,26 +32,24 @@ export function apagarHistoricoDaIA(usuarioId: string) {
 function pedirConsentimento() {
   return new Promise<boolean>(resolve =>
     Alert.alert(
-      "Enviar ao provedor externo?",
-      "A IA local não está disponível agora. Posso enviar este conteúdo ao Groq, um provedor externo nos EUA, para fazer a leitura. Você revisa o resultado antes de salvar.",
+      "IA indisponível no momento",
+      "O computador que roda a IA do Cultiva está fora do ar. Posso enviar suas mensagens e documentos ao Groq, um provedor externo nos Estados Unidos, durante esta sessão do app.\n\nSe você não autorizar, não consigo responder agora. Tente de novo quando a IA voltar.",
       [
-        { text: "Preencher manualmente", style: "cancel", onPress: () => resolve(false) },
-        { text: "Enviar ao Groq", onPress: () => resolve(true) },
+        { text: "Não enviar", style: "cancel", onPress: () => resolve(false) },
+        { text: "Enviar ao Groq nesta sessão", onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     ),
   )
 }
 
-/** Executa o pedido; se a IA local estiver fora e o provedor externo existir, pergunta e repete com consentimento. */
-export async function comConsentimento<T>(pedido: (permitirExterno: boolean) => Promise<T>): Promise<T> {
-  try {
-    return await pedido(false)
-  } catch (erro) {
-    if (!(erro instanceof IaLocalIndisponivel)) throw erro
-    if (erro.externoDisponivel && (await pedirConsentimento())) return pedido(true)
-    throw new Error("A IA local está indisponível. Preencha manualmente por enquanto.")
-  }
+/** Executa o pedido com a reserva externa da IA, perguntando uma vez por sessão (ver `comConsentimentoDaSessao`). */
+export async function comConsentimento<T>(
+  pedido: (permitirExterno: boolean) => Promise<T>,
+  contexto: ContextoDaIa = "chat",
+): Promise<T> {
+  const usuario = (await client().auth.getSession()).data.session?.user.id
+  return comConsentimentoDaSessao(pedido, usuario, pedirConsentimento, contexto)
 }
 
 export type Arquivo = { uri: string; name: string; type: string }

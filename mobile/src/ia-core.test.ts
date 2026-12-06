@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { comFontes, conversaId, separarFontes, erroDaResposta, formatarRotulo, IaErro, IaLocalIndisponivel, requisitar } from "./ia-core"
+import { comConsentimentoDaSessao, comFontes, mensagemSemIa, reiniciarConsentimento, conversaId, separarFontes, erroDaResposta, formatarRotulo, IaErro, IaLocalIndisponivel, requisitar } from "./ia-core"
 
 const resposta = (status: number, corpo: unknown) =>
   ({ ok: status < 400, status, json: async () => corpo }) as Response
@@ -98,5 +98,73 @@ describe("fontes da mensagem", () => {
   it("sem fontes, devolve o texto como está", () => {
     expect(comFontes("Oi", [])).toBe("Oi")
     expect(separarFontes("Oi")).toEqual({ texto: "Oi", fontes: [] })
+  })
+})
+
+describe("consentimento da sessão", () => {
+  const indisponivel = (externo: boolean) => new IaLocalIndisponivel(externo)
+
+  it("pergunta uma vez por sessão e depois já envia permitir_externo=true", async () => {
+    reiniciarConsentimento()
+    const perguntar = vi.fn().mockResolvedValue(true)
+    const pedido = vi.fn(async (externo: boolean) => {
+      if (!externo) throw indisponivel(true)
+      return "ok"
+    })
+    expect(await comConsentimentoDaSessao(pedido, "u1", perguntar)).toBe("ok")
+    expect(perguntar).toHaveBeenCalledTimes(1)
+    expect(pedido.mock.calls.map((chamada: unknown[]) => chamada[0])).toEqual([false, true])
+    const seguinte = vi.fn().mockResolvedValue("de novo")
+    expect(await comConsentimentoDaSessao(seguinte, "u1", perguntar)).toBe("de novo")
+    expect(seguinte).toHaveBeenCalledWith(true)
+    expect(perguntar).toHaveBeenCalledTimes(1)
+  })
+
+  it("recusar não responde e explica o motivo", async () => {
+    reiniciarConsentimento()
+    const erro = await comConsentimentoDaSessao(async () => { throw indisponivel(true) }, "u1", async () => false)
+      .catch(e => e as IaErro)
+    expect(erro).toBeInstanceOf(IaErro)
+    expect(erro.message).toContain("não autorizou o envio ao Groq")
+    expect(erro.message).toContain("autorize quando for pedido")
+  })
+
+  it("sem reserva externa não pergunta e avisa que a IA está indisponível", async () => {
+    reiniciarConsentimento()
+    const perguntar = vi.fn()
+    const erro = await comConsentimentoDaSessao(async () => { throw indisponivel(false) }, "u1", perguntar)
+      .catch(e => e as IaErro)
+    expect(perguntar).not.toHaveBeenCalled()
+    expect(erro.message).toBe("A IA do Cultiva está indisponível agora. Tente de novo mais tarde.")
+  })
+
+  it("outro usuário precisa consentir de novo e outros erros passam direto", async () => {
+    reiniciarConsentimento()
+    const perguntar = vi.fn().mockResolvedValue(true)
+    const aceita = async (externo: boolean) => { if (!externo) throw indisponivel(true); return 1 }
+    await comConsentimentoDaSessao(aceita, "u1", perguntar)
+    await comConsentimentoDaSessao(aceita, "u2", perguntar)
+    expect(perguntar).toHaveBeenCalledTimes(2)
+    await expect(comConsentimentoDaSessao(async () => { throw new IaErro("falhou", 500) }, "u2", perguntar))
+      .rejects.toThrow("falhou")
+  })
+
+  it("limite de uso do Groq tem mensagem própria, sem perguntar de novo", async () => {
+    reiniciarConsentimento()
+    const perguntar = vi.fn()
+    const erro = await comConsentimentoDaSessao(async () => { throw new IaLocalIndisponivel(false, true) }, "u1", perguntar)
+      .catch(e => e as IaErro)
+    expect(perguntar).not.toHaveBeenCalled()
+    expect(erro.message).toBe("O limite de uso do Groq foi atingido agora. Tente de novo em alguns segundos.")
+  })
+
+  it("o 503 do servidor com limite_externo vira o erro com limiteExterno", () => {
+    const erro = erroDaResposta(503, { codigo: "ia_local_indisponivel", externo_disponivel: false, limite_externo: true })
+    expect(erro).toBeInstanceOf(IaLocalIndisponivel)
+    expect((erro as IaLocalIndisponivel).limiteExterno).toBe(true)
+  })
+
+  it("para documentos a mensagem sugere o preenchimento manual", () => {
+    expect(mensagemSemIa(false, "documento")).toContain("preencher manualmente")
   })
 })

@@ -6,7 +6,7 @@ export class IaErro extends Error {
 }
 
 export class IaLocalIndisponivel extends IaErro {
-  constructor(readonly externoDisponivel: boolean) {
+  constructor(readonly externoDisponivel: boolean, readonly limiteExterno = false) {
     super("A IA local não está disponível agora.", 503)
     this.name = "IaLocalIndisponivel"
   }
@@ -31,8 +31,9 @@ export function erroDaResposta(status: number, corpo: unknown): IaErro {
   if (status === 401) return new IaErro("Sua sessão expirou. Entre novamente para usar a IA.", 401)
   if (status === 429) return new IaErro("Muitos pedidos em pouco tempo. Aguarde um minuto e tente de novo.", 429)
   if (status === 503) {
-    const dados = corpo as { codigo?: unknown; externo_disponivel?: unknown } | null
-    if (dados?.codigo === "ia_local_indisponivel") return new IaLocalIndisponivel(dados.externo_disponivel === true)
+    const dados = corpo as { codigo?: unknown; externo_disponivel?: unknown; limite_externo?: unknown } | null
+    if (dados?.codigo === "ia_local_indisponivel")
+      return new IaLocalIndisponivel(dados.externo_disponivel === true, dados.limite_externo === true)
     return new IaErro("O serviço de IA está indisponível agora. Tente de novo em instantes.", 503)
   }
   const texto = detalhe(corpo)
@@ -126,4 +127,48 @@ export function separarFontes(conteudo: string): { texto: string; fontes: string
   if (posicao < 0) return { texto: conteudo, fontes: [] }
   const fontes = conteudo.slice(posicao + marcadorDeFontes.length).split(/\n{2,}/).map(item => item.trim()).filter(Boolean)
   return fontes.length ? { texto: conteudo.slice(0, posicao), fontes } : { texto: conteudo, fontes: [] }
+}
+
+let consentidoPara: string | undefined
+
+/** Só para os testes: apaga o consentimento da sessão. */
+export function reiniciarConsentimento() {
+  consentidoPara = undefined
+}
+
+export type ContextoDaIa = "chat" | "documento"
+
+export const mensagemLimiteExterno = "O limite de uso do Groq foi atingido agora. Tente de novo em alguns segundos."
+
+export function mensagemSemIa(recusou: boolean, contexto: ContextoDaIa) {
+  const motivo = recusou
+    ? "A IA do Cultiva está indisponível agora e você não autorizou o envio ao Groq."
+    : "A IA do Cultiva está indisponível agora."
+  if (contexto === "documento") return motivo + " Você pode preencher manualmente por enquanto."
+  return motivo + (recusou ? " Tente de novo mais tarde ou autorize quando for pedido." : " Tente de novo mais tarde.")
+}
+
+/**
+ * Executa o pedido. Com o consentimento da sessão, já envia `permitir_externo=true` (o servidor usa o Ollama
+ * primeiro e só recorre ao Groq se ele estiver fora). Sem consentimento e com a IA local fora, pergunta uma vez
+ * por sessão; recusando ou sem reserva externa, falha com o motivo, sem resposta extrativa.
+ */
+export async function comConsentimentoDaSessao<T>(
+  pedido: (permitirExterno: boolean) => Promise<T>,
+  usuario: string | undefined,
+  perguntar: () => Promise<boolean>,
+  contexto: ContextoDaIa = "chat",
+): Promise<T> {
+  const consentido = !!usuario && consentidoPara === usuario
+  try {
+    return await pedido(consentido)
+  } catch (erro) {
+    if (!(erro instanceof IaLocalIndisponivel)) throw erro
+    if (erro.limiteExterno) throw new IaErro(mensagemLimiteExterno, 503)
+    if (!consentido && erro.externoDisponivel && (await perguntar())) {
+      consentidoPara = usuario
+      return pedido(true)
+    }
+    throw new IaErro(mensagemSemIa(!consentido && erro.externoDisponivel, contexto), 503)
+  }
 }

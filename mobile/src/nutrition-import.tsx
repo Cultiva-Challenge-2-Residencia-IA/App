@@ -77,7 +77,7 @@ export function NutritionImport({ events, current, activate, close, scanner, ent
           ? { arquivo: { uri: pdf.uri, name: pdf.name, type: "application/pdf" }, permitir_externo: permitirExterno }
           : { texto: text.trim(), permitir_externo: permitirExterno }),
         { timeoutMs: timeouts.plano },
-      ))
+      ), "documento")
       apagarCopia(copia) // só depois de dar certo: numa nova tentativa, o arquivo ainda existe
       const next = planDraft(data.plano, randomUUID)
       const source = typeof data.fonte_texto === "string" ? data.fonte_texto : text

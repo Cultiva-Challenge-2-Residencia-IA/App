@@ -3,6 +3,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
 import { Alert, Image, View } from "react-native"
 import * as ImagePicker from "expo-image-picker"
 import * as DocumentPicker from "expo-document-picker"
+import * as Clipboard from "expo-clipboard"
+import { formatarConversa } from "../../src/chat-export"
 import { AgentDirectory } from "../../src/agent-directory"
 import { StudyTools, type FocusSession } from "../../src/study-tools"
 import { NutritionTools } from "../../src/nutrition-tools"
@@ -81,11 +83,11 @@ function Chat({ agent, draft, setDraft, changeTab }: {
     if (!pergunta?.content) throw new Error("A mensagem não foi encontrada.")
     const sessao = (await database.auth.getSession()).data.session
     if (!sessao) throw new Error("Sua sessão expirou. Entre novamente para usar o chat.")
-    const data = await chamarIA<{ texto: string; citacoes?: string[] }>(
+    const data = await comConsentimento(permitirExterno => chamarIA<{ texto: string; citacoes?: string[] }>(
       "/chat/" + chatPath[agent as keyof typeof chatPath],
-      { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content },
+      { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno },
       { timeoutMs: timeouts.chat },
-    )
+    ), "chat")
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
     const { error: saveError } = await database.from("messages").upsert({
       agent,
@@ -96,6 +98,15 @@ function Chat({ agent, draft, setDraft, changeTab }: {
     }, { onConflict: "in_reply_to", ignoreDuplicates: true })
     fail(saveError)
     await load()
+  }
+
+  async function copyChat() {
+    if (!messages?.length) {
+      Alert.alert("Nada para copiar", "Esta conversa ainda não tem mensagens.")
+      return
+    }
+    await Clipboard.setStringAsync(formatarConversa(agents[agent].title, messages))
+    Alert.alert("Conversa copiada", messages.length + (messages.length === 1 ? " mensagem copiada" : " mensagens copiadas") + " para a área de transferência.")
   }
 
   const last = messages?.at(-1)
@@ -168,6 +179,7 @@ function Chat({ agent, draft, setDraft, changeTab }: {
         { label: "Abrir Scanner", icon: "scan", run: () => changeTab("Scanner") },
         { label: "Usar relatório", icon: "record", run: () => changeTab("Ferramentas") },
         { label: "Consultar notas", icon: "note", run: () => changeTab("Notas") },
+        { label: "Copiar conversa", icon: "note", run: () => void copyChat() },
       ]}
     />
   )
@@ -293,7 +305,7 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
                         "/multimodal/imagem/documento/transcricao",
                         formulario({ arquivo, permitir_externo: permitirExterno }),
                         { timeoutMs: timeouts.transcricao },
-                      ),
+                      ), "documento",
                     )
                     if (!resultado.texto) throw new Error(resultado.resposta_fixa ?? "Não encontrei texto na foto.")
                     setDetails([resultado.texto, ...(resultado.avisos ?? [])].join("\n\n"))
