@@ -6,6 +6,7 @@ import * as DocumentPicker from "expo-document-picker"
 import { File, Paths } from "expo-file-system"
 import Svg, { Path } from "react-native-svg"
 import { client, localDay, put, rows, type Event } from "./backend"
+import { apagarCopia, chamarIA, formulario, timeouts } from "./ia"
 import { AgentReports } from "./agent-reports"
 import { agendaDraft } from "./agenda-suggestions"
 import { Icon, type IconName } from "./icons"
@@ -101,21 +102,19 @@ export function WorkoutTools({ scanner, openChat, startImport, acceptImport }: {
     void action.run(async () => {
       const result = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true })
       if (result.canceled) return
-      const file = new File(result.assets[0].uri)
+      const asset = result.assets[0]
+      const original = new File(asset.uri)
       try {
-        if (file.size > 2_000_000) throw new Error("Selecione um PDF de até 2 MB.")
-        const { data, error } = await client().functions.invoke("nutrition-plan", {
-          body: { mode: "extract-pdf", pdf: await file.base64() },
-        })
-        if (error) {
-          const detail = await error.context?.json?.().catch(() => undefined)
-          throw new Error(detail?.error ?? error.message)
-        }
-        if (typeof data?.source !== "string" || !data.source.trim()) throw new Error("O PDF não retornou texto para revisar.")
-        setSource(data.source)
+        if (original.size > 2_000_000) throw new Error("Selecione um PDF de até 2 MB.")
+        const data = await chamarIA<{ texto?: string }>(
+          "/multimodal/pdf/texto",
+          formulario({ arquivo: { uri: asset.uri, name: asset.name, type: "application/pdf" } }),
+          { timeoutMs: timeouts.transcricao },
+        )
+        if (typeof data.texto !== "string" || !data.texto.trim()) throw new Error("O PDF não retornou texto para revisar.")
+        setSource(data.texto)
       } finally {
-        const cache = Paths.cache.uri.replace(/\/$/, "") + "/"
-        if (file.uri.startsWith(cache) && file.exists) file.delete()
+        apagarCopia(original)
       }
     })
   }
@@ -129,7 +128,7 @@ export function WorkoutTools({ scanner, openChat, startImport, acceptImport }: {
   ]
   const surface = { backgroundColor: color.surface, borderColor: color.line }
   const wide = width >= 350 && fontScale <= 1.25
-  const scans = events?.filter(event => event.type === "scan.saved" && event.payload.agent === "physical" && typeof event.payload.details === "string") ?? []
+  const scans = events?.filter(event => event.type === "scan.saved" && event.payload.agent === "physical" && event.payload.kind !== "rotulo" && typeof event.payload.details === "string") ?? []
 
   return <>
     <View style={[styles.card, styles.hero, surface]}>

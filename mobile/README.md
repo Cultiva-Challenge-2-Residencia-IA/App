@@ -1,12 +1,12 @@
 # Cultiva para Android e iOS
 
-O app usa Expo SDK 58, Expo Router, TypeScript e Supabase. Use Node.js 22.13 ou superior. O cliente envia a chave pública do projeto e a sessão do usuário. O servidor usa a chave privada do Groq para solicitar respostas aos agentes.
+O app usa Expo SDK 58, Expo Router, TypeScript e Supabase. Use Node.js 22.13 ou superior. O cliente envia a chave pública do projeto e a sessão do usuário. O chat e a importação de documentos chamam direto a API de IA do projeto (RAG, guardrails e modelo local), com o JWT da sessão do Supabase; nenhuma Edge Function chama provedor externo.
 
 ## Configuração
 
 1. Use um projeto Supabase de demonstração para a entrega. Na raiz do repositório, vincule o projeto com `supabase link --project-ref <ref>` e confira as quatro migrações com `supabase db push --dry-run --remote` antes de rodar `supabase db push --remote`. Os exemplos de CLI usam a versão 3. Para desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
 2. Habilite login por e-mail. O modelo [recovery.html](../supabase/templates/recovery.html) já está configurado para a CLI local. No projeto hospedado, use esse conteúdo em **Authentication → Email Templates → Reset Password**. O Supabase bloqueia a personalização do template no plano gratuito com o provedor de e-mail padrão. Use SMTP próprio para publicar o modelo e enviar e-mails fora da equipe do projeto. Se a confirmação de cadastro estiver ativa, configure também a URL de retorno. Para a demonstração sem SMTP, use uma conta de teste previamente confirmada.
-3. Configure `GROQ_API_KEY`, `GROQ_MODEL` e `GROQ_VISION_MODEL` nos segredos das Edge Functions no Supabase. Publique `agent-chat`, `scan-image` e `nutrition-plan` com `supabase functions deploy <nome>` no projeto vinculado. As funções validam a sessão com Supabase Auth e compartilham uma quota por conta.
+3. Defina `EXPO_PUBLIC_CULTIVA_API_URL` no `.env` com o endereço público da API de IA (a API precisa ter `CULTIVA_SUPABASE_URL` apontando para este projeto Supabase, para validar o JWT da sessão). Saúde mental e Estudos ainda não têm chat: aparecem como em desenvolvimento.
 4. Em `mobile`, copie `.env.example` para `.env` e preencha a URL e a chave **publicável** do projeto. Aparelhos físicos precisam de uma URL acessível pela rede. Use HTTPS em produção.
 
 ```powershell
@@ -19,9 +19,9 @@ Abra o projeto no Expo Go compatível com SDK 58 ou numa development build. Apó
 
 ## Validação
 
-Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, publique `supabase functions deploy nutrition-plan` no projeto que já tem `GROQ_API_KEY` e `GROQ_MODEL`. O PDF precisa conter texto selecionável e ter até 2 MB e 12 páginas. Para documentos digitalizados como imagem, salve um texto revisado no Scanner e use-o como fonte. O preenchimento manual também está disponível.
+Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
 
-Para testar a integração dos agentes com a Agenda, publique a versão atual de `agent-chat` com `supabase functions deploy agent-chat`. Peça no chat um lembrete com data e horário. A resposta pode abrir um rascunho com o botão **Revisar lembrete na Agenda**. Revise e salve a tarefa. Marque **Notificar no horário** para agendar a notificação local neste aparelho, se as permissões estiverem disponíveis.
+O chat de Nutrição e Saúde física responde pelo backend do Cultiva, com fontes citadas. Como esse backend não gera o rascunho de lembrete, o botão **Revisar lembrete na Agenda** não aparece mais nas respostas do chat; a Agenda continua disponível pelo menu de ações da conversa. O tom da resposta e o contexto do check-in também não são enviados ao backend por enquanto.
 
 ```powershell
 npm run typecheck
@@ -43,10 +43,26 @@ Em dois dispositivos, teste cadastro e confirmação, recuperação por código,
 
 O perfil `preview` produz um APK de distribuição interna. A publicação em lojas tem um fluxo próprio de assinatura e revisão. Consulte a documentação de [APK no Expo](https://docs.expo.dev/build-reference/apk/) e de [migrações do Supabase](https://supabase.com/docs/guides/local-development/database-migrations).
 
+## Release do APK
+
+O APK de release é compilado e publicado pelo workflow `.github/workflows/release-apk.yml`, a cada merge na `main`.
+
+**Para lançar uma versão:**
+
+1. No PR de `develop` para `main`, suba `expo.version` e `expo.android.versionCode` em `mobile/app.json`. O `versionCode` precisa ser maior que o da versão anterior.
+2. Faça o merge. O workflow roda os testes, compila, assina com a chave de release e cria o release `v<version>` com o arquivo `cultiva-<version>-<versionCode>.apk` e as notas geradas dos PRs. Leva de 20 a 30 minutos.
+3. Se `v<version>` já existir, o job falha no primeiro passo e não gera nada: suba a versão e refaça.
+
+**Configuração, uma vez só** (ambiente `release`, restrito à `main`, em Settings > Environments): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `EXPO_PUBLIC_CULTIVA_API_URL` (HTTPS, o APK de release recusa HTTP), mais os secrets da assinatura: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 cultiva-release.jks`), `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEY_PASSWORD`. Use `gh secret set <nome> --env release` lendo de arquivo, para o valor não ir ao histórico do terminal. Os valores `EXPO_PUBLIC_*` entram no APK e podem ser extraídos dele: não são segredos.
+
+**Conferir a assinatura de um release:** `apksigner verify --print-certs cultiva-<version>-<versionCode>.apk` deve mostrar o mesmo SHA-256 do certificado das versões anteriores. Só assim o APK instala por cima da versão instalada.
+
+**Plano B (à mão):** na pasta `mobile/`, com o `.env` preenchido, rode `npx expo prebuild --platform android`, `./gradlew assembleRelease` em `android/`, e depois `zipalign -f -P 16 4` e `apksigner sign` com a mesma chave. O template do Expo assina o release com a chave de debug, por isso a nova assinatura é obrigatória.
+
 ## Dados e escopo
 
 - A sessão persiste no SQLite do aparelho. Dados de rotina são sincronizados pelos endpoints do Supabase quando a aplicação está conectada.
-- O scanner permite revisar uma foto do aparelho e salvar o texto confirmado com o agente de origem. A foto fica na prévia local até você pedir extração automática e autorizar o envio ao Groq.
+- O scanner tem duas opções: **Rótulo nutricional** (valores confirmados por duas leituras da foto, com fontes) e **Documento** (transcrição por OCR e visão do modelo local). O resultado vai para revisão e só é salvo depois da sua confirmação. Só JPEG e PNG.
 - A exportação CSV usa o filtro e o período selecionados em Registros. O arquivo temporário é apagado após compartilhar.
 - A exclusão apaga a conta e registros associados no Supabase. Retenção de backups e dados do provedor do chat é administrada nesses serviços.
 - A versão Vite guarda dados no IndexedDB da instalação original. A transferência automatizada desses dados ainda precisa ser implementada.

@@ -1,14 +1,9 @@
 project_id = "cultiva"
 
+[auth.email.template.confirmation]
+subject = "Código de confirmação do Cultiva"
+content_path = "./supabase/templates/confirmation.html"
+
 [auth.email.template.recovery]
 subject = "Código de recuperação do Cultiva"
 content_path = "./supabase/templates/recovery.html"
-
-[functions.agent-chat]
-verify_jwt = false
-
-[functions.scan-image]
-verify_jwt = false
-
-[functions.nutrition-plan]
-verify_jwt = false

@@ -40,6 +40,7 @@ export const agents = {
   },
 } as const
 export type Agent = keyof typeof agents
+export const chatInDevelopment: readonly Agent[] = ["mental", "study"]
 export type Task = {
   id: string
   label: string
@@ -129,6 +130,12 @@ export async function remove(table: Table, column: string, value: string) {
 }
 
 export async function preference(key: string, value: unknown) {
+  if (value === null) {
+    // A coluna `value` não aceita null: apagar uma preferência é remover a linha.
+    const { error } = await client().from("preferences").delete().eq("key", key)
+    fail(error)
+    return
+  }
   const { error } = await client().from("preferences").upsert({ key, value })
   fail(error)
 }
