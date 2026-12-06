@@ -35,3 +35,7 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 `src/main.tsx` imports `src/index.css`, so global font wiring belongs in `src/index.css`. Keep CSS `@import` statements first, then add any `@font-face` rules and font-family defaults there.
 
 Tailwind emits utility classes in `@layer utilities`, and CSS outside any cascade layer overrides every layer regardless of specificity. Put global element styles, such as resets and defaults for `body`, headings, `button`, or `input`, inside `@layer base { ... }` so utility classes on those elements still apply. Tailwind's Preflight already applies `box-sizing: border-box`, removes default margins, and sets `font: inherit` on form controls, so do not repeat those rules.
+
+## Release do APK
+
+O APK é publicado pelo workflow `.github/workflows/release-apk.yml` a cada merge na `main` (a `main` só recebe PR). Cada release exige subir `expo.version` e `expo.android.versionCode` em `mobile/app.json` no PR para a `main`; sem isso o job falha. As variáveis `EXPO_PUBLIC_*` do build e a chave de assinatura ficam em secrets do ambiente `release`; nunca as coloque no repositório. Detalhes em `mobile/README.md`, seção "Release do APK".

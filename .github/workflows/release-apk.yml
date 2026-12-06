@@ -1,0 +1,146 @@
+name: Release do APK
+
+# A cada merge na main, compila o APK, assina com a chave de release e publica o release v<version>.
+# Cada release exige subir `version` e `versionCode` em mobile/app.json no PR para a main; sem isso, o job
+# falha no primeiro passo e não gera nada.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    # A main só recebe PR, e o ambiente `release` só aceita a main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ler a versão e conferir que ela ainda não foi publicada
+        id: versao
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r '.expo.version' mobile/app.json)
+          code=$(jq -r '.expo.android.versionCode' mobile/app.json)
+          if [ -z "$version" ] || [ "$version" = null ] || [ -z "$code" ] || [ "$code" = null ]; then
+            echo "::error::mobile/app.json precisa de expo.version e expo.android.versionCode."
+            exit 1
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::O release v$version já existe. Suba version e versionCode no mobile/app.json."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "apk=cultiva-$version-$code.apk" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Instalar, checar tipos e testar
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run typecheck
+          npm test
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Gerar o .env do build
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_CULTIVA_API_URL: ${{ secrets.EXPO_PUBLIC_CULTIVA_API_URL }}
+        run: |
+          set -euo pipefail
+          for nome in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_CULTIVA_API_URL; do
+            if [ -z "${!nome}" ]; then
+              echo "::error::O secret $nome não está configurado no ambiente release."
+              exit 1
+            fi
+          done
+          umask 077
+          {
+            echo "EXPO_PUBLIC_SUPABASE_URL=$EXPO_PUBLIC_SUPABASE_URL"
+            echo "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+            echo "EXPO_PUBLIC_CULTIVA_API_URL=$EXPO_PUBLIC_CULTIVA_API_URL"
+          } > .env
+
+      - name: Gerar o projeto Android e compilar o release
+        working-directory: mobile
+        env:
+          CI: "1"
+        run: |
+          set -euo pipefail
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Alinhar e assinar com a chave de release
+        id: assinatura
+        working-directory: mobile
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APK: ${{ steps.versao.outputs.apk }}
+        run: |
+          set -euo pipefail
+          # O template do Expo assina o release com a chave de debug: o APK é alinhado e assinado de novo aqui.
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          keystore="$RUNNER_TEMP/cultiva-release.jks"
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+          entrada=android/app/build/outputs/apk/release/app-release.apk
+          alinhado="$RUNNER_TEMP/alinhado.apk"
+          "$tools/zipalign" -f -P 16 4 "$entrada" "$alinhado"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/$APK" "$alinhado"
+          "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/$APK" | grep -E "^Signer #1 certificate SHA-256" || true
+          "$tools/apksigner" verify "$RUNNER_TEMP/$APK"
+          rm -f "$keystore"
+          echo "caminho=$RUNNER_TEMP/$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar o release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.versao.outputs.version }}
+          APK_CAMINHO: ${{ steps.assinatura.outputs.caminho }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/instalacao.md" <<'TEXTO'
+          APK Android (universal, assinado) do aplicativo Cultiva.
+
+          Instalação: baixe o arquivo .apk no celular Android e permita a instalação de fontes desconhecidas quando o sistema pedir. Instala por cima da versão anterior.
+          TEXTO
+          gh release create "v$VERSION" "$APK_CAMINHO" \
+            --target "$GITHUB_SHA" \
+            --title "Cultiva $VERSION" \
+            --notes-file "$RUNNER_TEMP/instalacao.md" \
+            --generate-notes
