@@ -55,6 +55,7 @@ function Chat({ agent, draft, setDraft, changeTab }: {
   const pending = useRef<{ id: string; content: string }>(null)
   const action = useAction()
   const notebook = useNotebook()
+  const { values } = usePreferences()
   async function load() {
     setMessages(
       (
@@ -85,7 +86,8 @@ function Chat({ agent, draft, setDraft, changeTab }: {
     if (!sessao) throw new Error("Sua sessão expirou. Entre novamente para usar o chat.")
     const data = await comConsentimento(permitirExterno => chamarIA<{ texto: string; citacoes?: string[] }>(
       "/chat/" + chatPath[agent as keyof typeof chatPath],
-      { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno },
+      { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno,
+        compartilhar_texto: values.share_conversations === true },
       { timeoutMs: timeouts.chat },
     ), "chat")
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
