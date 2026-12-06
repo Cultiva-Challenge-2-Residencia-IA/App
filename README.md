@@ -8,7 +8,7 @@ Este repositório tem duas camadas:
 | --- | --- | --- |
 | [`mobile/`](mobile/README.md) | App React Native para Android e iOS (Expo SDK 58, Expo Router, TypeScript e Supabase). | Versão principal. |
 | `src/`, `index.html`, `vite.config.ts` | Frontend web em Vite, local-first (IndexedDB). | Referência da migração e acesso aos dados locais anteriores. |
-| `supabase/` | Migrações SQL com RLS, testes pgTAP e Edge Functions `agent-chat`, `scan-image` e `nutrition-plan`. | Backend do app mobile. |
+| `supabase/` | Migrações SQL com RLS e testes pgTAP. | Banco do app mobile. A IA vem da API do projeto, chamada direto pelo app com a sessão do Supabase. |
 
 O acompanhamento da migração do Vite para o app nativo está em [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
@@ -52,11 +52,10 @@ Requisitos: Node.js 22 e pnpm (versões em `.mise.toml`).
 
 ```bash
 pnpm install
-echo "GROQ_API_KEY=<sua chave>" > .env   # habilita os agentes
 pnpm dev
 ```
 
-Abra `http://localhost:8443`. Sem `GROQ_API_KEY`, o restante do app continua disponível e as conversas com agentes retornam uma indisponibilidade explícita. A chave é usada só pelo middleware do Vite e não vai para o bundle do navegador.
+Abra `http://localhost:8443`. A versão web é uma referência da migração: o chat com agentes está desativado e responde que o app Cultiva deve ser usado. Nenhuma chave de provedor de IA é lida aqui.
 
 ```bash
 pnpm exec tsc --noEmit

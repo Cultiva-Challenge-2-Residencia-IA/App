@@ -1,6 +1,5 @@
 import {
   defineConfig,
-  loadEnv,
   type HtmlTagDescriptor,
   type Plugin,
 } from "vite"
@@ -14,7 +13,6 @@ import siteConfiguration from "./.figma/make/site.json"
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  const environment = loadEnv(mode, process.cwd(), "")
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === "development"
 
@@ -34,7 +32,7 @@ export default defineConfig(({ mode }) => {
       figmaReactRefreshBoundaryFallback(),
       figmaMakeKitPlugin({ storiesGlob: "/src/**/*.stories.{ts,tsx,js,jsx}" }),
       figmaLinkedPackageSourcemaps(),
-      localAgentApi(environment.GROQ_API_KEY),
+      chatIndisponivel(),
     ],
     resolve: {
       alias: {
@@ -56,107 +54,30 @@ export default defineConfig(({ mode }) => {
   }
 })
 
-function localAgentApi(apiKey: string | undefined): Plugin {
-  async function handle(request: IncomingMessage, response: ServerResponse) {
-    if (
-      request.method !== "POST" ||
-      request.url?.split("?")[0] !== "/api/agent-chat"
-    )
-      return false
-    if (!apiKey) {
-      response.statusCode = 503
-      response.setHeader("Content-Type", "application/json")
-      response.end(
-        JSON.stringify({
-          error: "GROQ_API_KEY não configurada no ambiente local.",
-        }),
-      )
-      return true
-    }
-    let body = ""
-    for await (const chunk of request) body += chunk
-    try {
-      const input = JSON.parse(body) as {
-        agent?: string
-        instruction?: string
-        sharedContext?: Record<string, unknown> | null
-        history?: Array<{
-          role: "user" | "assistant"
-          content: string
-        }>
-      }
-      if (!input.agent || !input.instruction || !Array.isArray(input.history)) {
-        response.statusCode = 400
-        response.setHeader("Content-Type", "application/json")
-        response.end(JSON.stringify({ error: "Payload de conversa inválido." }))
-        return true
-      }
-      const system = [
-        input.instruction,
-        "Você faz parte do CULTIVA, uma equipe de agentes. Use o contexto compartilhado apenas como apoio, não revele dados desnecessários e não invente fatos.",
-        "Responda em português brasileiro, com linguagem acolhedora, objetiva e prática. Faça no máximo uma pergunta por vez.",
-        "Se a questão pertencer melhor a outro agente, explique isso e recomende Nutrição, Saúde física, Saúde mental ou Estudos.",
-        `Check-in compartilhado: ${JSON.stringify(input.sharedContext || "ainda não preenchido")}`,
-      ].join("\n")
-      const groqResponse = await fetch(
-        "https://api.groq.com/openai/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "openai/gpt-oss-20b",
-            temperature: 0.35,
-            max_tokens: 500,
-            messages: [
-              { role: "system", content: system },
-              ...input.history.slice(-12),
-            ],
-          }),
-        },
-      )
-      const result = (await groqResponse.json()) as {
-        choices?: Array<{ message?: { content?: string } }>
-        error?: { message?: string }
-      }
-      response.statusCode = groqResponse.ok ? 200 : 502
-      response.setHeader("Content-Type", "application/json")
-      response.end(
-        JSON.stringify(
-          groqResponse.ok
-            ? { message: result.choices?.[0]?.message?.content?.trim() }
-            : {
-                error:
-                  result.error?.message ||
-                  "Falha na integração com o provedor de IA.",
-              },
-        ),
-      )
-    } catch (error) {
-      response.statusCode = 400
-      response.setHeader("Content-Type", "application/json")
-      response.end(
-        JSON.stringify({
-          error:
-            error instanceof Error ? error.message : "Requisição inválida.",
-        }),
-      )
-    }
-    return true
-  }
+// O chat com agentes da versão web foi desativado: a IA agora vive na API do projeto, chamada pelo app mobile com a
+// sessão do Supabase. A rota continua respondendo, para a tela mostrar o motivo em vez de um erro genérico.
+function chatIndisponivel(): Plugin {
   const middleware = (
     request: IncomingMessage,
     response: ServerResponse,
     next: () => void,
   ) => {
-    void handle(request, response).then((handled) => {
-      if (!handled) next()
-    })
+    if (
+      request.method !== "POST" ||
+      request.url?.split("?")[0] !== "/api/agent-chat"
+    )
+      return next()
+    response.statusCode = 503
+    response.setHeader("Content-Type", "application/json")
+    response.end(
+      JSON.stringify({
+        error:
+          "O chat da versão web foi desativado. Use o app Cultiva para conversar com os agentes.",
+      }),
+    )
   }
   return {
-    name: "cultiva-local-agent-api",
+    name: "cultiva-chat-indisponivel",
     configureServer(server) {
       server.middlewares.use(middleware)
     },
