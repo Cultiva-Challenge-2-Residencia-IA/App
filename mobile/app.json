@@ -10,7 +10,11 @@
     ],
     "android": {
       "package": "br.com.cultiva.app",
-      "versionCode": 2
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#171b18"
+      }
     },
     "ios": {
       "bundleIdentifier": "br.com.cultiva.app"
@@ -27,6 +31,7 @@
         }
       ],
       "@react-native-community/datetimepicker"
-    ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }

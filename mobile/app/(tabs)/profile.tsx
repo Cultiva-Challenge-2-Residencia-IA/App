@@ -6,6 +6,7 @@ import { client, fail, remove } from "../../src/backend"
 import { usePreferences } from "../../src/preferences"
 import { ReminderSettings } from "../../src/reminder-settings"
 import { clearReminders } from "../../src/reminders"
+import { apagarHistoricoDaIA } from "../../src/ia"
 import { AccountPanel, ProfileSection, ProfileSheet, SettingsRow, SettingsToggle, ThemePreviews, type ThemeName } from "../../src/profile-view"
 import { Button, Copy, Field, Page, Row, Status, themes, useAction } from "../../src/ui"
 
@@ -76,6 +77,7 @@ export default function Profile() {
   function deleteConversations() {
     confirmDelete("Apagar todas as conversas?", "A exclusão do histórico é permanente.", "Apagar conversas", () =>
       void action.run(async () => {
+        await apagarHistoricoDaIA(user.id)
         await remove("messages", "owner", user.id)
         setNotice("Conversas apagadas.")
       }),
@@ -86,6 +88,7 @@ export default function Profile() {
     confirmDelete("Excluir conta e dados?", "Esta ação apaga permanentemente os dados da sua conta no Cultiva.", "Excluir conta", () =>
       void action.run(async () => {
         await clearReminders()
+        await apagarHistoricoDaIA(user.id).catch(() => undefined)
         fail((await client().rpc("delete_my_account")).error)
         fail((await client().auth.signOut({ scope: "local" })).error)
       }),

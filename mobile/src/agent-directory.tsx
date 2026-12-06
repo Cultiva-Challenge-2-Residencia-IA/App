@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
 import { MotionPressable } from "./motion"
 import Svg, { Circle, Ellipse, G, Line, Path } from "react-native-svg"
-import { agents, type Agent } from "./backend"
+import { agents, chatInDevelopment, type Agent } from "./backend"
 import { Icon } from "./icons"
 import { AgentMonogram } from "./today-art"
 import { Page, tones, usePalette } from "./ui"
@@ -91,7 +91,9 @@ export function AgentDirectory({ openAgent, openProfile }: {
                 <View style={styles.arrow}><Icon name="arrow" color={ink} size={21} /></View>
               </View>
               <Text style={[styles.cardTitle, { color: ink }]}>{agents[agent].title}</Text>
-              <Text style={[styles.description, { color: ink }]}>{agents[agent].description}</Text>
+              <Text style={[styles.description, { color: ink }]}>
+                {agents[agent].description}{chatInDevelopment.includes(agent) ? " (chat em desenvolvimento)" : ""}
+              </Text>
             </MotionPressable>
           )
         })}
