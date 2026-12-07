@@ -7,6 +7,9 @@ import { Page, Status } from "../src/ui"
 import { SessionContext } from "../src/session"
 import { MotionPreference } from "../src/motion"
 import { useReducedMotion } from "../src/today-motion"
+import { instalarAlertaWeb } from "../src/alerta-web"
+
+instalarAlertaWeb()
 
 export default function Root() {
   const reducedMotion = useReducedMotion()

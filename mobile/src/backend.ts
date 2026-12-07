@@ -1,5 +1,5 @@
 import "react-native-url-polyfill/auto"
-import Storage from "expo-sqlite/kv-store"
+import Storage from "./armazenamento"
 import { createClient } from "@supabase/supabase-js"
 export { localDay, stepDay, validDay, validOptionalTime as validTime } from "./local-date"
 

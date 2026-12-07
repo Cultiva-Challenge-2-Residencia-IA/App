@@ -1,10 +1,10 @@
 import { useState } from "react"
 import { Alert } from "react-native"
 import * as DocumentPicker from "expo-document-picker"
-import { File, Paths } from "expo-file-system"
 import { randomUUID } from "expo-crypto"
 import type { Event } from "./backend"
-import { apagarCopia, chamarIA, comConsentimento, formulario, lerTextoLocal, timeouts } from "./ia"
+import { apagarCopia, chamarIA, comConsentimento, copiaLocal, formulario, lerTextoLocal, timeouts } from "./ia"
+import { tamanhoDe } from "./arquivos"
 import { blankMeal, confirmPlan, planDraft, planSourceIssues, type Meal, type NutritionPlan } from "./nutrition-data"
 import { Button, Card, Copy, Field, Row, Status, useAction } from "./ui"
 import { FormScreen } from "./form-screen"
@@ -20,7 +20,7 @@ export function NutritionImport({ events, current, activate, close, scanner, ent
 }) {
   const action = useAction()
   const [text, setText] = useState("")
-  const [pdf, setPdf] = useState<{ name: string; uri: string }>()
+  const [pdf, setPdf] = useState<{ name: string; uri: string; file?: Blob }>()
   const [draft, setDraft] = useState(current)
   const [sources, setSources] = useState(false)
   const [showSource, setShowSource] = useState(false)
@@ -44,13 +44,13 @@ export function NutritionImport({ events, current, activate, close, scanner, ent
       })
       if (result.canceled) return
       const asset = result.assets[0]
-      const file = new File(asset.uri)
+      const file = copiaLocal(asset.uri)
       let keep = false
       try {
-        if (file.size > 2_000_000) throw new Error("Escolha um arquivo de até 2 MB.")
+        if (tamanhoDe(asset) > 2_000_000) throw new Error("Escolha um arquivo de até 2 MB.")
         if (asset.mimeType === "application/pdf" || /\.pdf$/i.test(asset.name)) {
           setText("")
-          setPdf({ name: asset.name, uri: asset.uri })
+          setPdf({ name: asset.name, uri: asset.uri, file: asset.file })
           keep = true
         } else {
           const source = (await lerTextoLocal(asset.uri)).trim()
@@ -58,23 +58,18 @@ export function NutritionImport({ events, current, activate, close, scanner, ent
           changeText(source)
         }
       } finally {
-        if (!keep) discard(file)
+        if (!keep) apagarCopia(file)
       }
     })
   }
 
-  function discard(file: File) {
-    const cache = Paths.cache.uri.replace(/\/$/, "") + "/"
-    if (file.uri.startsWith(cache) && file.exists) file.delete()
-  }
-
   function interpret() {
     void action.run(async () => {
-      const copia = pdf ? new File(pdf.uri) : undefined
+      const copia = pdf ? copiaLocal(pdf.uri) : undefined
       const data = await comConsentimento(permitirExterno => chamarIA<{ plano: unknown; fonte_texto?: string }>(
         "/multimodal/plano-alimentar",
         formulario(pdf
-          ? { arquivo: { uri: pdf.uri, name: pdf.name, type: "application/pdf" }, permitir_externo: permitirExterno }
+          ? { arquivo: { uri: pdf.uri, name: pdf.name, type: "application/pdf", file: pdf.file }, permitir_externo: permitirExterno }
           : { texto: text.trim(), permitir_externo: permitirExterno }),
         { timeoutMs: timeouts.plano },
       ), "documento")

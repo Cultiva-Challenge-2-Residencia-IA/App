@@ -6,7 +6,8 @@
     "scheme": "cultiva",
     "platforms": [
       "ios",
-      "android"
+      "android",
+      "web"
     ],
     "android": {
       "package": "br.com.cultiva.app",
@@ -32,6 +33,19 @@
       ],
       "@react-native-community/datetimepicker"
     ],
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "Cultiva",
+      "shortName": "Cultiva",
+      "description": "Assistente de saúde e rotina do projeto Cultiva.",
+      "lang": "pt-BR",
+      "themeColor": "#171b18",
+      "backgroundColor": "#171b18",
+      "display": "standalone",
+      "orientation": "portrait"
+    }
   }
 }
