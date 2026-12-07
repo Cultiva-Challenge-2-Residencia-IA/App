@@ -9,7 +9,7 @@ const safariMac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/6
 const chromeAndroid = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
 function ambiente(extra: Partial<AmbienteDoNavegador> = {}): AmbienteDoNavegador {
-  return { userAgent: safariIphone, platform: "iPhone", maxTouchPoints: 5, instalado: false, dispensado: false, ...extra }
+  return { userAgent: safariIphone, platform: "iPhone", maxTouchPoints: 5, instalado: false, ...extra }
 }
 
 describe("aviso de instalação no iPhone", () => {
@@ -22,9 +22,8 @@ describe("aviso de instalação no iPhone", () => {
     expect(deveAvisarInstalacao(ambiente({ userAgent: safariMac, platform: "MacIntel", maxTouchPoints: 5 }))).toBe(true)
   })
 
-  it("não aparece com o app já instalado ou depois de dispensado", () => {
+  it("não aparece com o app já instalado", () => {
     expect(deveAvisarInstalacao(ambiente({ instalado: true }))).toBe(false)
-    expect(deveAvisarInstalacao(ambiente({ dispensado: true }))).toBe(false)
   })
 
   it("não aparece no Mac, no Android nem em navegadores sem a opção", () => {

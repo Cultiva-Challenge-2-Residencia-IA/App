@@ -1,21 +1,13 @@
 import { useEffect, useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
-import Svg, { Path } from "react-native-svg"
-import { chaveAvisoInstalacao, deveAvisarInstalacao } from "./aviso-instalacao-core"
+import Svg, { Path } from "./svg"
+import { deveAvisarInstalacao } from "./aviso-instalacao-core"
 import { usePalette } from "./ui"
 
 function lerAmbiente() {
-  let dispensado = false
-  try {
-    dispensado = window.localStorage.getItem(chaveAvisoInstalacao) === "1"
-  } catch {
-    // armazenamento bloqueado (navegação privada): o aviso volta a cada visita
-  }
   const instalado = (navigator as Navigator & { standalone?: boolean }).standalone === true
     || window.matchMedia("(display-mode: standalone)").matches
-  return {
-    userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, instalado, dispensado,
-  }
+  return { userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, instalado }
 }
 
 function IconeCompartilhar({ color }: { color: string }) {
@@ -27,19 +19,15 @@ function IconeCompartilhar({ color }: { color: string }) {
   )
 }
 
-/** Ensina a instalar o app pela Tela de Início no iPhone e no iPad. */
+/** Ensina a instalar o app pela Tela de Início no iPhone e no iPad, a cada vez que a tela de login é aberta. */
 export function AvisoInstalacao() {
   const palette = usePalette()
   const [visivel, setVisivel] = useState(false)
   useEffect(() => setVisivel(deveAvisarInstalacao(lerAmbiente())), [])
   if (!visivel) return null
 
+  // "Agora não" some só até a tela de login ser aberta de novo: sem armazenamento, o aviso volta a cada login novo.
   function dispensar() {
-    try {
-      window.localStorage.setItem(chaveAvisoInstalacao, "1")
-    } catch {
-      // sem armazenamento: some só nesta visita
-    }
     setVisivel(false)
   }
 

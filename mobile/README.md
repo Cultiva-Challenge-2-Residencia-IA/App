@@ -33,7 +33,7 @@ Diferenças em relação ao app Android:
 - arquivos exportados (registros em CSV, anexos) são baixados em vez de abrir o compartilhamento do sistema (`src/arquivos.web.ts`);
 - confirmações e campos de data e hora usam os componentes do navegador (`src/alerta-web.ts`, `src/date-time-field.web.tsx`);
 - a API de IA precisa liberar a origem do site em `CULTIVA_CORS_ORIGENS`.
-- o iPhone não tem botão Instalar: na tela de login, no Safari ou no Chrome do iOS e com o app ainda aberto no navegador, aparece um aviso que ensina "Compartilhar > Adicionar à Tela de Início". Ele some com "Agora não" (salvo em `localStorage`) e não aparece no app já instalado, no Android nem no computador (`src/aviso-instalacao.web.tsx`; a regra está em `src/aviso-instalacao-core.ts`).
+- o iPhone não tem botão Instalar: na tela de login, no Safari ou no Chrome do iOS e com o app ainda aberto no navegador, aparece um aviso que ensina "Compartilhar > Adicionar à Tela de Início". "Agora não" só o esconde até a tela de login ser aberta de novo (ele volta a cada login novo); não aparece no app já instalado, no Android nem no computador (`src/aviso-instalacao.web.tsx`; a regra está em `src/aviso-instalacao-core.ts`).
 
 O manifesto, os ícones e as meta tags do iPhone ficam em `public/`, que o Expo copia para `dist/`.
 

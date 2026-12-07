@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import { useFocusEffect, useRouter } from "expo-router"
 import { randomUUID } from "expo-crypto"
 import * as DocumentPicker from "expo-document-picker"
-import Svg, { Path } from "react-native-svg"
+import Svg, { Path } from "./svg"
 import { client, localDay, put, rows, type Event } from "./backend"
 import { apagarCopia, chamarIA, copiaLocal, formulario, timeouts } from "./ia"
 import { tamanhoDe } from "./arquivos"
