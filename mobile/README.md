@@ -36,6 +36,29 @@ Diferenças em relação ao app Android:
 
 O manifesto, os ícones e as meta tags do iPhone ficam em `public/`, que o Expo copia para `dist/`.
 
+## Prévia do ícone e do splash do Android
+
+O ícone adaptativo do Android é recortado por uma máscara (círculo, squircle ou outra forma do fabricante), e só o miolo de 66 dp da tela de 108 dp nunca é cortado. Antes de gerar um APK (leva de 20 a 30 minutos) com um ícone novo, confira o recorte:
+
+```bash
+python3 -m http.server -d mobile 8080   # na raiz do repositório
+```
+
+Abra `http://localhost:8080/tools/preview-icone.html`. A página lê `adaptiveIcon` e o plugin `expo-splash-screen` do `app.json`, mostra o ícone em círculo, squircle e quadrado arredondado, com as guias de zona segura, mede se o desenho passa do limite e mostra o splash (a tela de abertura) no Android 12 ou mais novo, que recorta a imagem num círculo, e nos mais antigos. Para testar um PNG novo, escolha-o em "Comparar com outra imagem" e ajuste a cor de fundo da comparação. O primeiro plano (`assets/adaptive-icon.png`) precisa ter fundo transparente e o desenho dentro do círculo de 66 dp; o fundo é a cor `adaptiveIcon.backgroundColor`. O `assets/icon.png` (iOS, web e Android antigo) é quadrado, opaco e sem canal alfa.
+
+**Splash.** Sem o plugin `expo-splash-screen` configurado, o `expo prebuild` usa o splash padrão do Expo (uma grade com círculos), que o Android estica na tela ao abrir o app. O `app.json` configura o plugin com a folha de `assets/adaptive-icon.png` sobre o fundo `#d7ed54`, a mesma cor do ícone.
+
+**Testar o app de verdade, sem esperar o CI.** Num emulador ou num celular com depuração USB:
+
+```bash
+cd mobile
+npx expo prebuild --platform android --clean   # gera android/ (ignorado pelo git)
+cd android && ./gradlew assembleRelease        # a primeira compilação leva uns 10 a 15 minutos
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+O `assembleRelease` local assina com a chave de debug do template, o que serve para ver o ícone e o splash, mas esse APK não atualiza por cima do instalado pelo release (outra assinatura): desinstale o app antes. Nunca publique esse arquivo; o APK de release sai do CI, assinado com a chave do projeto.
+
 ## Validação
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
