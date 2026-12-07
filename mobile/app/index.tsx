@@ -4,6 +4,7 @@ import { Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import { client, fail } from "../src/backend"
 import { Icon } from "../src/icons"
 import { SessionContext } from "../src/session"
+import { AvisoInstalacao } from "../src/aviso-instalacao"
 import { BotanicalEtching } from "../src/today-art"
 import { Button, Field, Page, Status, tones, useAction, usePalette } from "../src/ui"
 import { validateRegistration } from "../../src/lib/validation"
@@ -139,6 +140,7 @@ function Access() {
   return (
     <Page key={mode} title={title} header={<AccessHeader title={title} compact={!isLogin && !isRegister} />}>
       <View style={styles.frame}>
+        {isLogin && <AvisoInstalacao />}
         <View style={[styles.form, { backgroundColor: palette.surface, borderColor: palette.line }]}>
           {!!notice && (
             <View style={[styles.notice, { backgroundColor: palette.paper, borderLeftColor: palette.lime }]}>
