@@ -36,6 +36,16 @@ Diferenças em relação ao app Android:
 
 O manifesto, os ícones e as meta tags do iPhone ficam em `public/`, que o Expo copia para `dist/`.
 
+## Prévia do ícone do Android
+
+O ícone adaptativo do Android é recortado por uma máscara (círculo, squircle ou outra forma do fabricante), e só o miolo de 66 dp da tela de 108 dp nunca é cortado. Antes de gerar um APK (leva de 20 a 30 minutos) com um ícone novo, confira o recorte:
+
+```bash
+python3 -m http.server -d mobile 8080   # na raiz do repositório
+```
+
+Abra `http://localhost:8080/tools/preview-icone.html`. A página lê `adaptiveIcon` do `app.json`, mostra o ícone em círculo, squircle e quadrado arredondado, com as guias de zona segura, e mede se o desenho passa do limite. Para testar um PNG novo, escolha-o em "Comparar com outra imagem" e ajuste a cor de fundo da comparação. O primeiro plano (`assets/adaptive-icon.png`) precisa ter fundo transparente e o desenho dentro do círculo de 66 dp; o fundo é a cor `adaptiveIcon.backgroundColor`. O `assets/icon.png` (iOS, web e Android antigo) é quadrado, opaco e sem canal alfa.
+
 ## Validação
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.

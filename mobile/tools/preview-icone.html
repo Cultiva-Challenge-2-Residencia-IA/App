@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Prévia do ícone do Android</title>
+<style>
+  :root { --u: 2.6px; font-family: system-ui, sans-serif; color: #171b18; }
+  body { margin: 0; padding: 24px 32px 48px; background: #f0ede4; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.nota { margin: 0 0 18px; color: #4d524b; font-size: 14px; max-width: 760px; line-height: 1.45; }
+  .controles { display: flex; flex-wrap: wrap; gap: 18px; align-items: end; margin-bottom: 22px; font-size: 13px; }
+  .controles label { display: flex; flex-direction: column; gap: 4px; }
+  .variante { background: #faf8f1; border: 1px solid #cfcabb; border-radius: 14px; padding: 16px 20px 20px; margin-bottom: 18px; }
+  .variante h2 { font-size: 16px; margin: 0 0 2px; }
+  .veredito { font-size: 14px; margin: 0 0 14px; font-weight: 600; }
+  .ok { color: #2f6b12; } .risco { color: #8a5a00; } .corta { color: #b3261e; }
+  .linha { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; }
+  figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #4d524b; }
+  .tela { position: relative; width: calc(var(--u) * 108); height: calc(var(--u) * 108); background: var(--fundo); outline: 1px solid #8a8f86; }
+  .tela img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .guia { position: absolute; border-radius: 50%; box-sizing: border-box; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  .guia.visivel { width: calc(var(--u) * 72); height: calc(var(--u) * 72); border: 2px dashed #b3261e; }
+  .guia.segura { width: calc(var(--u) * 66); height: calc(var(--u) * 66); border: 2px dashed #0a64d6; }
+  .mascara { position: relative; width: calc(var(--u) * 72); height: calc(var(--u) * 72); overflow: hidden; background: var(--fundo); }
+  .mascara img { position: absolute; width: calc(var(--u) * 108); height: calc(var(--u) * 108); left: calc(var(--u) * -18); top: calc(var(--u) * -18); }
+  .circulo { border-radius: 50%; } .quadrado { border-radius: 22%; } .squircle { clip-path: var(--squircle); }
+  .parede { display: flex; gap: 26px; padding: 18px 22px; border-radius: 16px; }
+  .parede.claro { background: #cfd8dc; } .parede.escuro { background: #20262b; }
+  .app { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; }
+  .parede.claro .app { color: #171b18; } .parede.escuro .app { color: #fff; }
+  .app .mascara { --u: 0.65px; }
+</style>
+</head>
+<body>
+<h1>Prévia do ícone do Android</h1>
+<p class="nota">O Android recorta o ícone adaptativo numa máscara (círculo, quadrado arredondado ou outra forma do fabricante). Só o miolo de 66 dp, o círculo azul, nunca é cortado. A linha vermelha é a menor janela visível (círculo de 72 dp). Desenho para fora do círculo azul pode sumir em algum aparelho. Abra por um servidor local para a página ler o <code>app.json</code> e medir o recorte: na raiz do repositório, <code>python3 -m http.server -d mobile 8080</code> e depois <code>http://localhost:8080/tools/preview-icone.html</code>. Para testar outro PNG antes de trocar o arquivo, escolha-o em "Comparar com outra imagem".</p>
+<div class="controles">
+  <label>Imagem do primeiro-plano (padrão: a do app.json)<input type="file" id="arqA" accept="image/png"></label>
+  <label>Comparar com outra imagem<input type="file" id="arqB" accept="image/png"></label>
+  <label>Cor de fundo (atual)<input type="color" id="cor" value="#171b18"></label>
+  <label>Cor de fundo (comparação)<input type="color" id="corB" value="#d7ed54"></label>
+  <label>Tamanho<input type="range" id="zoom" min="1.6" max="3.6" step="0.1" value="2.6"></label>
+</div>
+<div id="saida"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const saida = document.getElementById('saida');
+const corEl = document.getElementById('cor');
+const poligono = (() => {
+  const pts = [];
+  for (let i = 0; i < 64; i++) {
+    const t = (i / 64) * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t);
+    const x = 50 + 50 * Math.sign(c) * Math.abs(c) ** 0.5, y = 50 + 50 * Math.sign(s) * Math.abs(s) ** 0.5;
+    pts.push(x.toFixed(2) + '% ' + y.toFixed(2) + '%');
+  }
+  return 'polygon(' + pts.join(',') + ')';
+})();
+document.documentElement.style.setProperty('--squircle', poligono);
+
+let fontes = { a: null, b: params.get('b'), cheioA: '../assets/icon.png', cheioB: params.get('ib') };
+if (params.get('bc')) document.getElementById('corB').value = params.get('bc');
+
+async function lerConfig() {
+  try {
+    const r = await fetch('../app.json');
+    const cfg = (await r.json()).expo.android.adaptiveIcon;
+    corEl.value = cfg.backgroundColor;
+    fontes.a = fontes.a || ('../' + cfg.foregroundImage.replace(/^\.\//, ''));
+  } catch (e) {
+    fontes.a = fontes.a || '../assets/adaptive-icon.png';
+  }
+}
+
+function medir(img) {
+  try {
+    const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, n, n);
+    const d = cx.getImageData(0, 0, n, n).data; let max = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
+      if (d[(y * n + x) * 4 + 3] > 40) max = Math.max(max, Math.hypot(x + .5 - n / 2, y + .5 - n / 2));
+    return max * 108 / n;
+  } catch (e) { return null; }
+}
+
+function veredito(dp) {
+  if (dp === null) return ['Medição indisponível: abra por um servidor local (veja o texto acima).', 'risco'];
+  const txt = 'Desenho chega a ' + dp.toFixed(1) + ' dp do centro (seguro até 33, visível no círculo até 36). ';
+  if (dp > 36) return [txt + 'CORTA no círculo.', 'corta'];
+  if (dp > 33) return [txt + 'Arriscado: pode cortar em algumas formas.', 'risco'];
+  return [txt + 'OK em todas as formas.', 'ok'];
+}
+
+function bloco(titulo, src, cor, cheio) {
+  const sec = document.createElement('section'); sec.className = 'variante';
+  sec.innerHTML = '<h2></h2><p class="veredito">Medindo...</p>' +
+    '<div class="linha">' +
+    '<figure><div class="tela"><img alt=""><div class="guia visivel"></div><div class="guia segura"></div></div>Tela inteira de 108 dp, com guias</figure>' +
+    ['circulo:Círculo', 'squircle:Squircle', 'quadrado:Quadrado arredondado'].map(f => {
+      const [c, n] = f.split(':'); return '<figure><div class="mascara ' + c + '"><img alt=""></div>' + n + '</figure>';
+    }).join('') +
+    (cheio ? '<figure><div class="mascara quadrado" style="--u:2.6px"><img alt="" class="cheio" style="width:100%;height:100%;left:0;top:0"></div>icon.png inteiro (iOS, web, Android antigo)</figure>' : '') +
+    '</div>' +
+    '<div class="linha" style="margin-top:16px">' +
+    ['claro', 'escuro'].map(t => '<div class="parede ' + t + '">' + [0, 1, 2].map(() =>
+      '<div class="app"><div class="mascara circulo"><img alt=""></div>Cultiva</div>').join('') + '</div>').join('') + '</div>';
+  sec.querySelector('h2').textContent = titulo;
+  sec.style.setProperty('--fundo', cor);
+  sec.querySelectorAll('img').forEach(i => i.src = i.classList.contains('cheio') ? cheio : src);
+  const ref = new Image(); ref.onload = () => {
+    const [t, c] = veredito(medir(ref)); const v = sec.querySelector('.veredito'); v.textContent = t; v.className = 'veredito ' + c;
+  };
+  ref.src = src;
+  return sec;
+}
+
+function desenhar() {
+  document.documentElement.style.setProperty('--u', document.getElementById('zoom').value + 'px');
+  saida.replaceChildren(bloco('Ícone atual', fontes.a, corEl.value, fontes.cheioA));
+  if (fontes.b) saida.append(bloco('Comparação', fontes.b, document.getElementById('corB').value, fontes.cheioB));
+}
+function escolher(id, chave) {
+  document.getElementById(id).addEventListener('change', e => {
+    const f = e.target.files[0]; if (f) { fontes[chave] = URL.createObjectURL(f); desenhar(); }
+  });
+}
+escolher('arqA', 'a'); escolher('arqB', 'b');
+corEl.addEventListener('input', desenhar); document.getElementById('corB').addEventListener('input', desenhar); document.getElementById('zoom').addEventListener('input', desenhar);
+lerConfig().then(desenhar);
+</script>
+</body>
+</html>
