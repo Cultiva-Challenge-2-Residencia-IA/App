@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react"
 import { useFocusEffect } from "expo-router"
 import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from "react-native"
-import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg"
+import Svg, { Defs, Path, Pattern, Rect } from "./svg"
 import type { CheckIn } from "./backend"
 import { Icon } from "./icons"
 import { CheckInOrbits } from "./today-art"

@@ -1,4 +1,4 @@
-import Svg, { Ellipse, G, Line, Path, Polygon, Rect } from "react-native-svg"
+import Svg, { Ellipse, G, Line, Path, Polygon, Rect } from "./svg"
 import type { Agent } from "./backend"
 
 export function BotanicalEtching({ ink, grid }: { ink: string; grid: string }) {

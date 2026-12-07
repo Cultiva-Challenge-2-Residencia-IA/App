@@ -36,6 +36,13 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 
 Tailwind emits utility classes in `@layer utilities`, and CSS outside any cascade layer overrides every layer regardless of specificity. Put global element styles, such as resets and defaults for `body`, headings, `button`, or `input`, inside `@layer base { ... }` so utility classes on those elements still apply. Tailwind's Preflight already applies `box-sizing: border-box`, removes default margins, and sets `font: inherit` on form controls, so do not repeat those rules.
 
-## Release do APK
+## Release do app: Android (APK) e iPhone (web) juntos
 
-O APK é publicado pelo workflow `.github/workflows/release-apk.yml` a cada merge na `main` (a `main` só recebe PR). Cada release exige subir `expo.version` e `expo.android.versionCode` em `mobile/app.json` no PR para a `main`; sem isso o job falha. As variáveis `EXPO_PUBLIC_*` do build e a chave de assinatura ficam em secrets do ambiente `release`; nunca as coloque no repositório. Detalhes em `mobile/README.md`, seção "Release do APK".
+O app tem dois canais de distribuição, e o iPhone só existe pela versão web (PWA), porque não há conta Apple Developer. **Todo PR de release (`develop` para `main`) deve entregar os dois canais ao mesmo tempo**, salvo exceção estrita justificada na descrição do PR.
+
+- **Android:** `.github/workflows/release-apk.yml` compila, assina e publica o APK quando `expo.version` ou `expo.android.versionCode` mudam em `mobile/app.json`. Se a versão mudou para uma que já tem release, o job falha.
+- **iPhone (web):** `.github/workflows/release-web.yml` gera a PWA e publica no Cloudflare Pages a cada merge na `main` que altere `mobile/`.
+- **Regra prática:** o PR de release sobe `version` e `versionCode`, então o mesmo merge gera o APK e publica a web, com o mesmo código. Antes de abrir o PR, confira que a mudança funciona nos dois canais (por exemplo, uma tela nova roda no navegador e no Android; o que não existe na web tem versão `.web.ts(x)` ou aviso).
+- **Exceção estrita** é só quando a mudança não pode chegar a um dos canais: por exemplo, o primeiro release da PWA, que não alterou código nativo e por isso não gerou APK novo; ou uma correção que só existe em um canal. Diga no PR qual canal fica de fora e por quê. Pressa, a espera do build do APK (20 a 30 minutos) ou "só mexi na web" quando o código é compartilhado não são exceção.
+
+As variáveis `EXPO_PUBLIC_*` do build, a chave de assinatura e as credenciais do Cloudflare ficam em secrets do ambiente `release`; nunca as coloque no repositório. Detalhes em `mobile/README.md`, seções "Versão web (PWA)" e "Release do APK".

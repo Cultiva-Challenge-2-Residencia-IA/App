@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
-import Svg, { Path } from "react-native-svg"
+import Svg, { Path } from "./svg"
 import { Icon, type IconName } from "./icons"
 import { tones, usePalette } from "./ui"
 

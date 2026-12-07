@@ -33,8 +33,32 @@ Diferenças em relação ao app Android:
 - arquivos exportados (registros em CSV, anexos) são baixados em vez de abrir o compartilhamento do sistema (`src/arquivos.web.ts`);
 - confirmações e campos de data e hora usam os componentes do navegador (`src/alerta-web.ts`, `src/date-time-field.web.tsx`);
 - a API de IA precisa liberar a origem do site em `CULTIVA_CORS_ORIGENS`.
+- o iPhone não tem botão Instalar: na tela de login, no Safari ou no Chrome do iOS e com o app ainda aberto no navegador, aparece um aviso que ensina "Compartilhar > Adicionar à Tela de Início". "Agora não" só o esconde até a tela de login ser aberta de novo (ele volta a cada login novo); não aparece no app já instalado, no Android nem no computador (`src/aviso-instalacao.web.tsx`; a regra está em `src/aviso-instalacao-core.ts`).
 
 O manifesto, os ícones e as meta tags do iPhone ficam em `public/`, que o Expo copia para `dist/`.
+
+## Prévia do ícone e do splash do Android
+
+O ícone adaptativo do Android é recortado por uma máscara (círculo, squircle ou outra forma do fabricante), e só o miolo de 66 dp da tela de 108 dp nunca é cortado. Antes de gerar um APK (leva de 20 a 30 minutos) com um ícone novo, confira o recorte:
+
+```bash
+python3 -m http.server -d mobile 8080   # na raiz do repositório
+```
+
+Abra `http://localhost:8080/tools/preview-icone.html`. A página lê `adaptiveIcon` e o plugin `expo-splash-screen` do `app.json`, mostra o ícone em círculo, squircle e quadrado arredondado, com as guias de zona segura, mede se o desenho passa do limite e mostra o splash (a tela de abertura) no Android 12 ou mais novo, que recorta a imagem num círculo, e nos mais antigos. Para testar um PNG novo, escolha-o em "Comparar com outra imagem" e ajuste a cor de fundo da comparação. O primeiro plano (`assets/adaptive-icon.png`) precisa ter fundo transparente e o desenho dentro do círculo de 66 dp; o fundo é a cor `adaptiveIcon.backgroundColor`. O `assets/icon.png` (iOS, web e Android antigo) é quadrado, opaco e sem canal alfa.
+
+**Splash.** Sem o plugin `expo-splash-screen` configurado, o `expo prebuild` usa o splash padrão do Expo (uma grade com círculos), que o Android estica na tela ao abrir o app. O `app.json` configura o plugin com a folha de `assets/adaptive-icon.png` sobre o fundo `#d7ed54`, a mesma cor do ícone.
+
+**Testar o app de verdade, sem esperar o CI.** Num emulador ou num celular com depuração USB:
+
+```bash
+cd mobile
+npx expo prebuild --platform android --clean   # gera android/ (ignorado pelo git)
+cd android && ./gradlew assembleRelease        # a primeira compilação leva uns 10 a 15 minutos
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+O `assembleRelease` local assina com a chave de debug do template, o que serve para ver o ícone e o splash, mas esse APK não atualiza por cima do instalado pelo release (outra assinatura): desinstale o app antes. Nunca publique esse arquivo; o APK de release sai do CI, assinado com a chave do projeto.
 
 ## Validação
 
@@ -62,15 +86,21 @@ Em dois dispositivos, teste cadastro e confirmação, recuperação por código,
 
 O perfil `preview` produz um APK de distribuição interna. A publicação em lojas tem um fluxo próprio de assinatura e revisão. Consulte a documentação de [APK no Expo](https://docs.expo.dev/build-reference/apk/) e de [migrações do Supabase](https://supabase.com/docs/guides/local-development/database-migrations).
 
-## Release do APK
+## Release do app: Android (APK) e iPhone (web)
 
-O APK de release é compilado e publicado pelo workflow `.github/workflows/release-apk.yml`, a cada merge na `main`.
+Todo PR de release (`develop` para `main`) entrega **os dois canais juntos**: o APK para Android e a versão web (PWA) para iPhone, salvo exceção estrita justificada na descrição do PR. Os dois saem do mesmo merge e do mesmo código:
 
-**Para lançar uma versão:**
+- o APK é compilado e publicado pelo `.github/workflows/release-apk.yml` quando `expo.version` ou `expo.android.versionCode` mudam;
+- a web é publicada no Cloudflare Pages pelo `.github/workflows/release-web.yml` a cada merge na `main` que altere `mobile/`.
+
+Exceção estrita é só quando a mudança não pode chegar a um dos canais (o primeiro release da PWA, que não mexeu em código nativo e por isso não gerou APK novo, ou uma correção que só existe em um canal). Dizer qual canal fica de fora e por quê é obrigatório no PR. Pressa ou o tempo do build do APK não são exceção.
+
+**Para lançar uma versão (Android e iPhone):**
 
 1. No PR de `develop` para `main`, suba `expo.version` e `expo.android.versionCode` em `mobile/app.json`. O `versionCode` precisa ser maior que o da versão anterior.
-2. Faça o merge. O workflow roda os testes, compila, assina com a chave de release e cria o release `v<version>` com o arquivo `cultiva-<version>-<versionCode>.apk` e as notas geradas dos PRs. Leva de 20 a 30 minutos.
-3. Se `v<version>` já existir, o job falha no primeiro passo e não gera nada: suba a versão e refaça.
+2. Faça o merge. O `release-apk.yml` roda os testes, compila, assina com a chave de release e cria o release `v<version>` com o arquivo `cultiva-<version>-<versionCode>.apk` e as notas geradas dos PRs (20 a 30 minutos). O `release-web.yml` gera a PWA e publica no Cloudflare Pages.
+3. Se `v<version>` já existir, o job do APK falha no primeiro passo e não gera nada: suba a versão e refaça.
+4. Confira os dois: o release com o APK no GitHub e a página do Pages abrindo a versão nova (no iPhone, pelo Safari).
 
 **Configuração, uma vez só** (ambiente `release`, restrito à `main`, em Settings > Environments): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `EXPO_PUBLIC_CULTIVA_API_URL` (HTTPS, o APK de release recusa HTTP), mais os secrets da assinatura: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 cultiva-release.jks`), `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEY_PASSWORD`. Use `gh secret set <nome> --env release` lendo de arquivo, para o valor não ir ao histórico do terminal. Os valores `EXPO_PUBLIC_*` entram no APK e podem ser extraídos dele: não são segredos.
 

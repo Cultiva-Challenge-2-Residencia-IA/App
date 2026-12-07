@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native"
-import Svg, { Circle } from "react-native-svg"
+import Svg, { Circle } from "./svg"
 import { type Task } from "./backend"
 import { Icon } from "./icons"
 import { Button, Copy, tones, usePalette } from "./ui"
