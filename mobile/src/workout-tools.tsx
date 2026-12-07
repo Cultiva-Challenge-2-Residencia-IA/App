@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import { useFocusEffect, useRouter } from "expo-router"
 import { randomUUID } from "expo-crypto"
 import * as DocumentPicker from "expo-document-picker"
-import { File, Paths } from "expo-file-system"
 import Svg, { Path } from "react-native-svg"
 import { client, localDay, put, rows, type Event } from "./backend"
-import { apagarCopia, chamarIA, formulario, timeouts } from "./ia"
+import { apagarCopia, chamarIA, copiaLocal, formulario, timeouts } from "./ia"
+import { tamanhoDe } from "./arquivos"
 import { AgentReports } from "./agent-reports"
 import { agendaDraft } from "./agenda-suggestions"
 import { Icon, type IconName } from "./icons"
@@ -103,12 +103,12 @@ export function WorkoutTools({ scanner, openChat, startImport, acceptImport }: {
       const result = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true })
       if (result.canceled) return
       const asset = result.assets[0]
-      const original = new File(asset.uri)
+      const original = copiaLocal(asset.uri)
       try {
-        if (original.size > 2_000_000) throw new Error("Selecione um PDF de até 2 MB.")
+        if (tamanhoDe(asset) > 2_000_000) throw new Error("Selecione um PDF de até 2 MB.")
         const data = await chamarIA<{ texto?: string }>(
           "/multimodal/pdf/texto",
-          formulario({ arquivo: { uri: asset.uri, name: asset.name, type: "application/pdf" } }),
+          formulario({ arquivo: { uri: asset.uri, name: asset.name, type: "application/pdf", file: asset.file } }),
           { timeoutMs: timeouts.transcricao },
         )
         if (typeof data.texto !== "string" || !data.texto.trim()) throw new Error("O PDF não retornou texto para revisar.")

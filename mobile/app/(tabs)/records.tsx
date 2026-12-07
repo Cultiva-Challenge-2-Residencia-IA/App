@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react"
 import { useFocusEffect } from "expo-router"
-import { File, Paths } from "expo-file-system"
-import * as Sharing from "expo-sharing"
+import { compartilhar } from "../../src/arquivos"
 import { AgentMenu as ActionMenu } from "../../src/agent-workspace"
 import { Notebook } from "../../src/notebook"
 import { MotionIn } from "../../src/motion"
@@ -44,19 +43,10 @@ export default function Records() {
   function exportCsv() {
     if (!filtered?.length) return
     void action.run(async () => {
-      if (!(await Sharing.isAvailableAsync()))
-        throw new Error("O compartilhamento de arquivos está indisponível.")
-      const file = new File(Paths.cache, "cultiva-registros.csv")
-      file.create({ overwrite: true })
-      try {
-        file.write(recordsCsv(filtered))
-        await Sharing.shareAsync(file.uri, {
-          mimeType: "text/csv",
-          UTI: "public.comma-separated-values-text",
-        })
-      } finally {
-        if (file.exists) file.delete()
-      }
+      await compartilhar({
+        nome: "cultiva-registros.csv", extensao: "csv", mime: "text/csv",
+        uti: "public.comma-separated-values-text", texto: recordsCsv(filtered),
+      })
     })
   }
 

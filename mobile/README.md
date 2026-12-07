@@ -17,6 +17,25 @@ npm start
 
 Abra o projeto no Expo Go compatível com SDK 58 ou numa development build. Após atualizar o SDK, encerre a sessão anterior do Metro e inicie com `npm start -- --clear` para gerar um novo QR code. Execute `npm run android` com um emulador Android configurado. No macOS com Xcode, execute `npm run ios` para o simulador iOS.
 
+## Versão web (PWA)
+
+O mesmo app roda no navegador e é a forma de usá-lo no iPhone sem conta Apple Developer: o Safari abre o endereço publicado e "Compartilhar > Adicionar à Tela de Início" instala o ícone.
+
+```powershell
+npm run web         # desenvolvimento em http://localhost:8081
+npm run build:web   # gera dist/ (site estático)
+```
+
+Diferenças em relação ao app Android:
+
+- os lembretes não funcionam (não há notificação local no navegador) e a tela avisa;
+- a sessão fica no `localStorage` do navegador (`src/armazenamento.web.ts`), e o Safari pode apagá-la depois de cerca de 7 dias sem uso, o que obriga a entrar de novo;
+- arquivos exportados (registros em CSV, anexos) são baixados em vez de abrir o compartilhamento do sistema (`src/arquivos.web.ts`);
+- confirmações e campos de data e hora usam os componentes do navegador (`src/alerta-web.ts`, `src/date-time-field.web.tsx`);
+- a API de IA precisa liberar a origem do site em `CULTIVA_CORS_ORIGENS`.
+
+O manifesto, os ícones e as meta tags do iPhone ficam em `public/`, que o Expo copia para `dist/`.
+
 ## Validação
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
@@ -54,6 +73,8 @@ O APK de release é compilado e publicado pelo workflow `.github/workflows/relea
 3. Se `v<version>` já existir, o job falha no primeiro passo e não gera nada: suba a versão e refaça.
 
 **Configuração, uma vez só** (ambiente `release`, restrito à `main`, em Settings > Environments): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `EXPO_PUBLIC_CULTIVA_API_URL` (HTTPS, o APK de release recusa HTTP), mais os secrets da assinatura: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 cultiva-release.jks`), `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEY_PASSWORD`. Use `gh secret set <nome> --env release` lendo de arquivo, para o valor não ir ao histórico do terminal. Os valores `EXPO_PUBLIC_*` entram no APK e podem ser extraídos dele: não são segredos.
+
+O workflow valida os secrets em segundos, antes de compilar: URLs `https://`, chave publicável preenchida, keystore decodificável e aberto com o alias e a senha. Se algo estiver errado, o job falha com a mensagem do que corrigir, em vez de falhar depois de 25 minutos de build.
 
 **Conferir a assinatura de um release:** `apksigner verify --print-certs cultiva-<version>-<versionCode>.apk` deve mostrar o mesmo SHA-256 do certificado das versões anteriores. Só assim o APK instala por cima da versão instalada.
 

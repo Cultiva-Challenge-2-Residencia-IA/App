@@ -15,7 +15,6 @@ import { MotionIn } from "../../src/motion"
 import { Notebook } from "../../src/notebook"
 import { useNotebook } from "../../src/notebook-data"
 import { AgentWorkspace, type WorkspaceTab } from "../../src/agent-workspace"
-import { File } from "expo-file-system"
 import { randomUUID } from "expo-crypto"
 import {
   agents,
@@ -30,7 +29,8 @@ import {
   type Message,
 } from "../../src/backend"
 import { usePreferences } from "../../src/preferences"
-import { apagarCopia, chamarIA, comConsentimento, comFontes, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
+import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
+import { tamanhoDe, tipoDe } from "../../src/arquivos"
 import { agendaDraft, type TaskDraft } from "../../src/agenda-suggestions"
 import {
   Button,
@@ -215,12 +215,12 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
       const result = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true })
       if (result.canceled) return
       const asset = result.assets[0]
-      const original = new File(asset.uri)
+      const original = copiaLocal(asset.uri)
       try {
-        if (original.size > 2_000_000) throw new Error("Selecione um PDF de até 2 MB.")
+        if (tamanhoDe(asset) > 2_000_000) throw new Error("Selecione um PDF de até 2 MB.")
         const data = await chamarIA<{ texto?: string }>(
           "/multimodal/pdf/texto",
-          formulario({ arquivo: { uri: asset.uri, name: asset.name, type: "application/pdf" } }),
+          formulario({ arquivo: { uri: asset.uri, name: asset.name, type: "application/pdf", file: asset.file } }),
           { timeoutMs: timeouts.transcricao },
         )
         if (typeof data.texto !== "string" || !data.texto.trim()) throw new Error("O PDF não retornou texto.")
@@ -285,12 +285,12 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
               disabled={action.busy}
               onPress={() =>
                 void action.run(async () => {
-                  const mime = photo.mimeType || new File(photo.uri).type
+                  const mime = tipoDe(photo)
                   if (!["image/jpeg", "image/png"].includes(mime))
                     throw new Error("Use uma foto JPEG ou PNG.")
-                  if ((photo.fileSize ?? new File(photo.uri).size) > 9_000_000)
+                  if (tamanhoDe(photo) > 9_000_000)
                     throw new Error("Selecione uma imagem de até 9 MB.")
-                  const arquivo = { uri: photo.uri, name: mime === "image/png" ? "foto.png" : "foto.jpg", type: mime }
+                  const arquivo = { uri: photo.uri, name: mime === "image/png" ? "foto.png" : "foto.jpg", type: mime, file: photo.file }
                   if (mode === "rotulo") {
                     const rotulo = await chamarIA<Rotulo>(
                       "/multimodal/imagem/rotulo",
