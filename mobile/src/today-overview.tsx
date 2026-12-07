@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
-import Svg, { Path } from "react-native-svg"
+import Svg, { Path } from "./svg"
 import { agents, type Agent } from "./backend"
 import { Icon, type IconName } from "./icons"
 import { AgentMonogram, BotanicalEtching } from "./today-art"

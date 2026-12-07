@@ -1,4 +1,4 @@
-import Svg, { Circle, Path } from "react-native-svg"
+import Svg, { Circle, Path } from "./svg"
 import { iconArtwork, type IconName } from "../../src/lib/iconArtwork"
 
 export type { IconName }

@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentRef } from "react"
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native"
 import { MotionPressable } from "./motion"
-import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg"
+import Svg, { Defs, Path, Pattern, Rect } from "./svg"
 import { AgentMenu, type MenuAction } from "./agent-workspace"
 import { agents, localDay, type Agent, type Message } from "./backend"
 import { Icon, type IconName } from "./icons"

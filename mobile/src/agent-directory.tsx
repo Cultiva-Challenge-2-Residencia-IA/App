@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
 import { MotionPressable } from "./motion"
-import Svg, { Circle, Ellipse, G, Line, Path } from "react-native-svg"
+import Svg, { Circle, Ellipse, G, Line, Path } from "./svg"
 import { agents, chatInDevelopment, type Agent } from "./backend"
 import { Icon } from "./icons"
 import { AgentMonogram } from "./today-art"

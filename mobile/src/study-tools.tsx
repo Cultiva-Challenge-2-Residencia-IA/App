@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
 import { useFocusEffect, useRouter } from "expo-router"
-import Svg, { Path } from "react-native-svg"
+import Svg, { Path } from "./svg"
 import { agendaAgent, agendaDraft } from "./agenda-suggestions"
 import { AgentReports } from "./agent-reports"
 import { localDay, put, rows, stepDay, type Event, type Task } from "./backend"
