@@ -55,6 +55,8 @@ O APK de release é compilado e publicado pelo workflow `.github/workflows/relea
 
 **Configuração, uma vez só** (ambiente `release`, restrito à `main`, em Settings > Environments): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `EXPO_PUBLIC_CULTIVA_API_URL` (HTTPS, o APK de release recusa HTTP), mais os secrets da assinatura: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 cultiva-release.jks`), `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEY_PASSWORD`. Use `gh secret set <nome> --env release` lendo de arquivo, para o valor não ir ao histórico do terminal. Os valores `EXPO_PUBLIC_*` entram no APK e podem ser extraídos dele: não são segredos.
 
+O workflow valida os secrets em segundos, antes de compilar: URLs `https://`, chave publicável preenchida, keystore decodificável e aberto com o alias e a senha. Se algo estiver errado, o job falha com a mensagem do que corrigir, em vez de falhar depois de 25 minutos de build.
+
 **Conferir a assinatura de um release:** `apksigner verify --print-certs cultiva-<version>-<versionCode>.apk` deve mostrar o mesmo SHA-256 do certificado das versões anteriores. Só assim o APK instala por cima da versão instalada.
 
 **Plano B (à mão):** na pasta `mobile/`, com o `.env` preenchido, rode `npx expo prebuild --platform android`, `./gradlew assembleRelease` em `android/`, e depois `zipalign -f -P 16 4` e `apksigner sign` com a mesma chave. O template do Expo assina o release com a chave de debug, por isso a nova assinatura é obrigatória.

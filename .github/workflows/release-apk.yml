@@ -48,6 +48,40 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "apk=cultiva-$version-$code.apk" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Falha em segundos, com a mensagem do que está errado, em vez de depois de 25 minutos de build (o gh secret set
+      # --body - grava o texto "-", por exemplo, e o erro só aparecia na decodificação do keystore).
+      - name: Validar os secrets antes de compilar
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          API_URL: ${{ secrets.EXPO_PUBLIC_CULTIVA_API_URL }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          erro() { echo "::error::$1"; exit 1; }
+          https() { case "$1" in https://?*) return 0;; *) return 1;; esac; }
+          https "$SUPABASE_URL" || erro "EXPO_PUBLIC_SUPABASE_URL precisa ser uma URL https:// (secret do ambiente release)."
+          [ "${#SUPABASE_KEY}" -ge 20 ] || erro "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY está vazio ou curto demais."
+          https "$API_URL" || erro "EXPO_PUBLIC_CULTIVA_API_URL precisa ser uma URL https:// (o APK de release recusa HTTP)."
+          [ -n "$ANDROID_KEY_ALIAS" ] || erro "ANDROID_KEY_ALIAS está vazio."
+          [ -n "$ANDROID_KEY_PASSWORD" ] || erro "ANDROID_KEY_PASSWORD está vazio."
+          keystore="$RUNNER_TEMP/validacao.jks"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$keystore" 2>/dev/null \
+            || erro "ANDROID_KEYSTORE_BASE64 não é base64 válido (gere com: base64 -w0 cultiva-release.jks)."
+          keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1 \
+            || { rm -f "$keystore"; erro "Não foi possível abrir o keystore com o alias e a senha informados (ANDROID_KEY_ALIAS e ANDROID_KEYSTORE_PASSWORD)."; }
+          rm -f "$keystore"
+          echo "Secrets do ambiente release válidos."
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -61,11 +95,6 @@ jobs:
           npm ci
           npm run typecheck
           npm test
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
 
