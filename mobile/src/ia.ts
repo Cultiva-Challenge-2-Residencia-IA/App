@@ -1,5 +1,4 @@
-import { Alert } from "react-native"
-import { File, Paths } from "expo-file-system"
+import { Alert, Platform } from "react-native"
 import { client } from "./backend"
 import { comConsentimentoDaSessao, requisitar, type ContextoDaIa } from "./ia-core"
 
@@ -52,26 +51,23 @@ export async function comConsentimento<T>(
   return comConsentimentoDaSessao(pedido, usuario, pedirConsentimento, contexto)
 }
 
-export type Arquivo = { uri: string; name: string; type: string }
+export { apagarCopia, copiaLocal } from "./arquivos"
+
+/** Na web, `file` é o `File` do navegador devolvido pelo seletor: não existe caminho de arquivo para o XMLHttpRequest ler. */
+export type Arquivo = { uri: string; name: string; type: string; file?: Blob }
 
 export function formulario(campos: Record<string, string | boolean | Arquivo | undefined>) {
   const dados = new FormData()
   for (const [chave, valor] of Object.entries(campos)) {
     if (valor === undefined) continue
-    if (typeof valor === "object") dados.append(chave, valor as unknown as Blob)
-    else dados.append(chave, String(valor))
+    if (typeof valor === "object") {
+      if (Platform.OS === "web") {
+        if (!valor.file) throw new Error("Não foi possível ler o arquivo escolhido.")
+        dados.append(chave, valor.file, valor.name)
+      } else dados.append(chave, valor as unknown as Blob)
+    } else dados.append(chave, String(valor))
   }
   return dados
-}
-
-/** Apaga o arquivo temporário do seletor, se estiver na pasta de cache do app. Nunca falha. */
-export function apagarCopia(arquivo?: File) {
-  try {
-    const cache = Paths.cache.uri.replace(/\/$/, "") + "/"
-    if (arquivo && arquivo.uri.startsWith(cache) && arquivo.exists) arquivo.delete()
-  } catch {
-    // arquivo fora do alcance do app: o sistema limpa o cache depois
-  }
 }
 
 /**

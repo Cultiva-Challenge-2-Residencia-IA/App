@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react"
 import { Alert } from "react-native"
 import * as DocumentPicker from "expo-document-picker"
-import { File, Paths } from "expo-file-system"
-import { randomUUID } from "expo-crypto"
-import * as Sharing from "expo-sharing"
+import { apagarCopia, compartilhar, copiaLocal, lerBase64, tamanhoDe, tipoDe } from "./arquivos"
 import { client, fail } from "./backend"
 import { Button, Card, Copy, Row, Status, useAction } from "./ui"
 
@@ -30,36 +28,28 @@ export function NotebookFiles({ noteId }: { noteId: string }) {
       const result = await DocumentPicker.getDocumentAsync({ type: Object.keys(formats), copyToCacheDirectory: true })
       if (result.canceled) return
       const asset = result.assets[0]
-      const file = new File(asset.uri)
+      const copia = copiaLocal(asset.uri)
       try {
-        const mime = asset.mimeType ?? file.type
+        const mime = tipoDe(asset)
         if (!Object.hasOwn(formats, mime)) throw new Error("Escolha um PDF, PNG, JPEG ou texto.")
-        if (!file.size || file.size > 1048576) throw new Error("Escolha um arquivo de até 1 MB.")
+        const tamanho = tamanhoDe(asset)
+        if (!tamanho || tamanho > 1048576) throw new Error("Escolha um arquivo de até 1 MB.")
         const { error } = await client().from("note_files").insert({
-          note_id: noteId, name: asset.name.slice(0, 180), mime, content: await file.base64(),
+          note_id: noteId, name: asset.name.slice(0, 180), mime, content: await lerBase64(asset),
         })
         fail(error)
         await load()
       } finally {
-        const cache = Paths.cache.uri.replace(/\/$/, "") + "/"
-        if (file.uri.startsWith(cache) && file.exists) file.delete()
+        apagarCopia(copia)
       }
     })
   }
 
   function share(attachment: Attachment) {
     void action.run(async () => {
-      if (!await Sharing.isAvailableAsync()) throw new Error("O compartilhamento está indisponível neste dispositivo.")
       const { data, error } = await client().from("note_files").select("content").eq("id", attachment.id).eq("note_id", noteId).single()
       fail(error)
-      const file = new File(Paths.cache, "cultiva-" + randomUUID() + "." + formats[attachment.mime])
-      file.create()
-      try {
-        file.write(data!.content, { encoding: "base64" })
-        await Sharing.shareAsync(file.uri, { mimeType: attachment.mime })
-      } finally {
-        if (file.exists) file.delete()
-      }
+      await compartilhar({ nome: attachment.name, extensao: formats[attachment.mime], mime: attachment.mime, base64: data!.content })
     })
   }
 

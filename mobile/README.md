@@ -17,6 +17,25 @@ npm start
 
 Abra o projeto no Expo Go compatível com SDK 58 ou numa development build. Após atualizar o SDK, encerre a sessão anterior do Metro e inicie com `npm start -- --clear` para gerar um novo QR code. Execute `npm run android` com um emulador Android configurado. No macOS com Xcode, execute `npm run ios` para o simulador iOS.
 
+## Versão web (PWA)
+
+O mesmo app roda no navegador e é a forma de usá-lo no iPhone sem conta Apple Developer: o Safari abre o endereço publicado e "Compartilhar > Adicionar à Tela de Início" instala o ícone.
+
+```powershell
+npm run web         # desenvolvimento em http://localhost:8081
+npm run build:web   # gera dist/ (site estático)
+```
+
+Diferenças em relação ao app Android:
+
+- os lembretes não funcionam (não há notificação local no navegador) e a tela avisa;
+- a sessão fica no `localStorage` do navegador (`src/armazenamento.web.ts`), e o Safari pode apagá-la depois de cerca de 7 dias sem uso, o que obriga a entrar de novo;
+- arquivos exportados (registros em CSV, anexos) são baixados em vez de abrir o compartilhamento do sistema (`src/arquivos.web.ts`);
+- confirmações e campos de data e hora usam os componentes do navegador (`src/alerta-web.ts`, `src/date-time-field.web.tsx`);
+- a API de IA precisa liberar a origem do site em `CULTIVA_CORS_ORIGENS`.
+
+O manifesto, os ícones e as meta tags do iPhone ficam em `public/`, que o Expo copia para `dist/`.
+
 ## Validação
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
