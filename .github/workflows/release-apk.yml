@@ -1,8 +1,9 @@
 name: Release do APK
 
-# A cada merge na main, compila o APK, assina com a chave de release e publica o release v<version>.
-# Cada release exige subir `version` e `versionCode` em mobile/app.json no PR para a main; sem isso, o job
-# falha no primeiro passo e não gera nada.
+# A cada merge na main que muda `version` ou `versionCode` em mobile/app.json, compila o APK, assina com a chave de
+# release e publica o release v<version>. Merge na main sem mudar a versão (por exemplo, só a versão web) não gera
+# APK e não roda o build: o job `apk` fica ignorado. Se a versão mudou para uma que já tem release, o job falha no
+# primeiro passo e não gera nada. Disparo manual (workflow_dispatch) sempre roda.
 on:
   push:
     branches: [main]
@@ -16,9 +17,43 @@ permissions:
   contents: write
 
 jobs:
-  apk:
-    # A main só recebe PR, e o ambiente `release` só aceita a main.
+  decidir:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publicar: ${{ steps.mudou.outputs.publicar }}
+    steps:
+      # Com fetch-depth 2, o primeiro pai do commit de merge (a main antes do merge) está disponível.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Conferir se a versão do app mudou
+        id: mudou
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENTO" != push ]; then
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          chave='[.expo.version, .expo.android.versionCode] | @json'
+          agora=$(jq -c "$chave" mobile/app.json)
+          antes=$(git show HEAD^1:mobile/app.json 2>/dev/null | jq -c "$chave" || echo null)
+          if [ "$agora" = "$antes" ]; then
+            echo "::notice::version e versionCode não mudaram ($agora): nenhum APK novo."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Versão mudou de $antes para $agora."
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  apk:
+    needs: decidir
+    # A main só recebe PR, e o ambiente `release` só aceita a main.
+    if: github.ref == 'refs/heads/main' && needs.decidir.outputs.publicar == 'true'
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 60
