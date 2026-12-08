@@ -4,7 +4,7 @@ import Svg, { Circle, Ellipse, G, Line, Path } from "./svg"
 import { agents, chatInDevelopment, type Agent } from "./backend"
 import { Icon } from "./icons"
 import { AgentMonogram } from "./today-art"
-import { Page, tones, usePalette } from "./ui"
+import { CultivaBrand, Page, tones, usePalette } from "./ui"
 
 const order = ["nutrition", "physical", "mental", "study"] as const
 
@@ -46,12 +46,7 @@ export function AgentDirectory({ openAgent, openProfile }: {
     <Page title="Agentes" header={
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <View style={styles.wordmark}>
-            <View style={[styles.logo, { backgroundColor: color.lime }]}>
-              <Icon name="leaf" color={tones.onAction} size={19} />
-            </View>
-            <Text style={[styles.brand, { color: color.ink }]}>Cultiva</Text>
-          </View>
+          <CultivaBrand />
           <Pressable accessibilityRole="button" accessibilityLabel="Abrir ajustes do perfil" onPress={openProfile}
             style={({ pressed }) => [styles.gear, { backgroundColor: pressed ? color.line : color.surface }]}>
             <Icon name="settings" size={22} color={color.ink} />
@@ -116,9 +111,6 @@ export function AgentDirectory({ openAgent, openProfile }: {
 const styles = StyleSheet.create({
   header: { gap: 12, paddingBottom: 6 },
   headerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  wordmark: { flexDirection: "row", alignItems: "center", gap: 9 },
-  logo: { width: 31, height: 31, transform: [{ rotate: "-9deg" }], alignItems: "center", justifyContent: "center" },
-  brand: { fontSize: 18, fontWeight: "800" },
   gear: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   orbit: { position: "absolute", width: "43%", height: 135, right: 0, bottom: 0, opacity: 0.75 },
   title: { fontSize: 51, letterSpacing: -2.5, fontWeight: "900" },
