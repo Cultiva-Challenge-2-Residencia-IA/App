@@ -25,9 +25,13 @@ import {
   put,
   rows,
   type Agent,
+  type CheckIn,
   type Event,
   type Message,
+  type Task,
 } from "../../src/backend"
+import { lerConsentimentos } from "../../src/consentimentos"
+import { montarContextoIA } from "../../src/contexto-ia"
 import { usePreferences } from "../../src/preferences"
 import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { tamanhoDe, tipoDe } from "../../src/arquivos"
@@ -84,10 +88,25 @@ function Chat({ agent, draft, setDraft, changeTab }: {
     if (!pergunta?.content) throw new Error("A mensagem não foi encontrada.")
     const sessao = (await database.auth.getSession()).data.session
     if (!sessao) throw new Error("Sua sessão expirou. Entre novamente para usar o chat.")
+    const [checkins, events, tasks] = await Promise.all([
+      rows<CheckIn>("checkins"),
+      rows<Event>("events"),
+      rows<Task>("tasks"),
+    ])
+    const tomPreferido = typeof values[agent + "_tone"] === "string" ? (values[agent + "_tone"] as string) : undefined
+    const contexto = montarContextoIA({
+      consentimentos: lerConsentimentos(values),
+      checkin: checkins[0],
+      values,
+      events,
+      tasks,
+      today: localDay(),
+      tomPreferido,
+    })
     const data = await comConsentimento(permitirExterno => chamarIA<{ texto: string; citacoes?: string[] }>(
       "/chat/" + chatPath[agent as keyof typeof chatPath],
       { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno,
-        compartilhar_texto: values.share_conversations === true },
+        compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}) },
       { timeoutMs: timeouts.chat },
     ), "chat")
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")

@@ -64,7 +64,7 @@ O `assembleRelease` local assina com a chave de debug do template, o que serve p
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
 
-O chat de Nutrição e Saúde física responde pelo backend do Cultiva, com fontes citadas. Como esse backend não gera o rascunho de lembrete, o botão **Revisar lembrete na Agenda** não aparece mais nas respostas do chat; a Agenda continua disponível pelo menu de ações da conversa. O tom da resposta e o contexto do check-in também não são enviados ao backend por enquanto.
+O chat de Nutrição e Saúde física responde pelo backend do Cultiva, com fontes citadas. Como esse backend não gera o rascunho de lembrete, o botão **Revisar lembrete na Agenda** não aparece mais nas respostas do chat; a Agenda continua disponível pelo menu de ações da conversa. O tom da resposta e o contexto mínimo das áreas consentidas (check-in, plano alimentar, treino ativo e estudos) são enviados ao backend de forma efêmera conforme os consentimentos no Perfil.
 
 ```powershell
 npm run typecheck
