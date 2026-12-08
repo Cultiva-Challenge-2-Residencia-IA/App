@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router"
+import { OnboardingInicialModal } from "../../src/onboarding-perfil"
 import { Preferences } from "../../src/preferences"
 import { NotebookProvider } from "../../src/notebook-data"
 import { useAccount } from "../../src/session"
@@ -46,6 +47,7 @@ export default function TabsLayout() {
     <Preferences>
       <NotebookProvider key={account.id}>
         <Navigation />
+        <OnboardingInicialModal />
       </NotebookProvider>
     </Preferences>
   )
