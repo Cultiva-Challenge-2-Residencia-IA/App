@@ -1,6 +1,12 @@
 import { Alert, Platform } from "react-native"
 import { client } from "./backend"
-import { comConsentimentoDaSessao, requisitar, type ContextoDaIa } from "./ia-core"
+import {
+  comConsentimentoDaSessao,
+  requisitar,
+  type ConsentimentoMemoria,
+  type ContextoDaIa,
+  type PerfilOnboardingIA,
+} from "./ia-core"
 
 export * from "./ia-core"
 
@@ -11,7 +17,7 @@ export const timeouts = { chat: 120_000, plano: 120_000, transcricao: 60_000, ro
 export async function chamarIA<T>(
   caminho: string,
   corpo?: FormData | object,
-  opcoes?: { timeoutMs?: number; metodo?: "POST" | "DELETE" },
+  opcoes?: { timeoutMs?: number; metodo?: "POST" | "PUT" | "DELETE" },
 ) {
   if (!baseUrl) throw new Error("Configure EXPO_PUBLIC_CULTIVA_API_URL com o endereço da API de IA.")
   const { data, error } = await client().auth.getSession()
@@ -26,6 +32,24 @@ export async function chamarIA<T>(
 /** Apaga no servidor da IA o histórico das conversas do usuário (LGPD): é o que o agente lê como contexto. */
 export function apagarHistoricoDaIA(usuarioId: string) {
   return chamarIA<{ apagadas: number }>("/chat/usuarios/" + encodeURIComponent(usuarioId), undefined, { metodo: "DELETE", timeoutMs: 30_000 })
+}
+
+/** Registra ou revoga o consentimento de memória (e condição de saúde à parte) no backend da IA (#7). */
+export function definirConsentimentoMemoria(usuarioId: string, consentimento: ConsentimentoMemoria) {
+  return chamarIA<ConsentimentoMemoria>(
+    "/chat/usuarios/" + encodeURIComponent(usuarioId) + "/memoria",
+    consentimento,
+    { metodo: "PUT", timeoutMs: 30_000 },
+  )
+}
+
+/** Envia os fatos do onboarding (`origem: perfil`) ao backend da IA; requer memória consentida (#7). */
+export function salvarPerfilIA(usuarioId: string, perfil: PerfilOnboardingIA) {
+  return chamarIA<{ fatos: unknown[] }>(
+    "/chat/usuarios/" + encodeURIComponent(usuarioId) + "/perfil",
+    perfil,
+    { metodo: "PUT", timeoutMs: 30_000 },
+  )
 }
 
 function pedirConsentimento() {
