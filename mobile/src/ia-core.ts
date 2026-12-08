@@ -17,7 +17,7 @@ export type PedidoIA = {
   token: string
   caminho: string
   corpo?: FormData | object
-  metodo?: "POST" | "DELETE"
+  metodo?: "POST" | "DELETE" | "PUT"
   timeoutMs: number
   fetcher?: typeof fetch
 }

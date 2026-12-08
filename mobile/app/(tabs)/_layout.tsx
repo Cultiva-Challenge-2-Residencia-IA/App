@@ -1,5 +1,7 @@
 import { Tabs } from "expo-router"
-import { Preferences } from "../../src/preferences"
+import { Preferences, usePreferences } from "../../src/preferences"
+import { lerPerfil } from "../../src/onboarding"
+import { QuestionarioDoPerfil } from "../../src/onboarding-view"
 import { NotebookProvider } from "../../src/notebook-data"
 import { useAccount } from "../../src/session"
 import { tones, usePalette } from "../../src/ui"
@@ -14,7 +16,11 @@ const tabs = [
 ] as const satisfies ReadonlyArray<{ name: string; title: string; icon: IconName }>
 
 function Navigation() {
+  const account = useAccount()
+  const { values } = usePreferences()
   const colors = usePalette()
+  if (account.user_metadata.oferecer_questionario === true && !lerPerfil(values.perfil).questionario)
+    return <QuestionarioDoPerfil />
   return (
     <Tabs
       screenOptions={{
@@ -43,7 +49,7 @@ function Navigation() {
 export default function TabsLayout() {
   const account = useAccount()
   return (
-    <Preferences>
+    <Preferences key={account.id}>
       <NotebookProvider key={account.id}>
         <Navigation />
       </NotebookProvider>

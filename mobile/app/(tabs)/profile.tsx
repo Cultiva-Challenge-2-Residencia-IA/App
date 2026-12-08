@@ -7,15 +7,18 @@ import { usePreferences } from "../../src/preferences"
 import { ReminderSettings } from "../../src/reminder-settings"
 import { clearReminders } from "../../src/reminders"
 import { apagarHistoricoDaIA } from "../../src/ia"
+import { lerPerfil } from "../../src/onboarding"
+import { ConfiguracoesDeConsentimento, QuestionarioDoPerfil, ResumoDoQuestionario } from "../../src/onboarding-view"
 import { AccountPanel, ProfileSection, ProfileSheet, SettingsRow, SettingsToggle, ThemePreviews, type ThemeName } from "../../src/profile-view"
 import { Button, Copy, Field, Page, Row, Status, themes, useAction } from "../../src/ui"
 
-type Panel = "account" | "reminders" | "safety" | "privacy"
+type Panel = "account" | "reminders" | "safety" | "privacy" | "questionnaire"
 const headings: Record<Panel, string> = {
   account: "Editar perfil",
   reminders: "Lembretes",
   safety: "Cuidado e segurança",
   privacy: "Dados e privacidade",
+  questionnaire: "Objetivos e rotina",
 }
 const consentFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" })
 
@@ -40,8 +43,9 @@ export default function Profile() {
   const name = typeof user.user_metadata.name === "string" ? user.user_metadata.name : ""
   const consent = typeof user.user_metadata.consent_at === "string" ? Date.parse(user.user_metadata.consent_at) : NaN
   const contact = values.contact as { name?: string; phone?: string } | null | undefined
-  const sharing = values.share_checkin === true
   const sharingChats = values.share_conversations === true
+  const perfil = lerPerfil(values.perfil)
+  const [editingQuestionnaire, setEditingQuestionnaire] = useState(false)
   const theme = typeof values.theme === "string" && Object.hasOwn(themes, values.theme)
     ? values.theme as ThemeName
     : "punk"
@@ -60,9 +64,6 @@ export default function Profile() {
     void action.run(async () => { await Linking.openURL("tel:" + number) })
   }
 
-  function changeSharing(value: boolean) {
-    void action.run(() => save("share_checkin", value))
-  }
 
   function changeSharingChats(value: boolean) {
     void action.run(() => save("share_conversations", value))
@@ -107,9 +108,19 @@ export default function Profile() {
     </>
   }
 
+  if (editingQuestionnaire) return <QuestionarioDoPerfil voltar={() => {
+    setEditingQuestionnaire(false)
+    setPanel("questionnaire")
+  }} />
+
   return (
     <Page title="Perfil" subtitle="Sua conta e preferências">
       <AccountPanel name={name} email={user.email ?? ""} onEdit={() => open("account")} />
+
+      <ProfileSection>
+        <SettingsRow icon="user" title="Objetivos e rotina" description="Veja ou atualize suas respostas"
+          open={() => open("questionnaire")} />
+      </ProfileSection>
 
       <ProfileSection>
         <SettingsRow icon="spark" title="Aparência" />
@@ -136,9 +147,9 @@ export default function Profile() {
       </ProfileSection>
 
       <ProfileSection>
-        <SettingsRow icon="record" title="Dados e privacidade" description="Consentimento e uso das informações"
+        <SettingsRow icon="record" title="Dados e privacidade"
+          description={perfil.memoriaPendente ? "Mudança de memória aguardando sincronização" : "Consentimento e uso das informações"}
           open={() => open("privacy")} />
-        <SettingsToggle label="Compartilhar check-in com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
         <SettingsToggle label="Compartilhar conversas com a equipe" enabled={sharingChats} disabled={action.busy} change={changeSharingChats} />
       </ProfileSection>
 
@@ -151,6 +162,16 @@ export default function Profile() {
 
       {panel && (
         <ProfileSheet title={headings[panel]} close={() => { if (!action.busy) setPanel(undefined) }}>
+          {panel === "questionnaire" && (
+            <>
+              <ResumoDoQuestionario />
+              <Button label={perfil.questionario === "concluido" ? "Refazer questionário" : "Preencher questionário"}
+                icon="check" onPress={() => {
+                  setPanel(undefined)
+                  setEditingQuestionnaire(true)
+                }} />
+            </>
+          )}
           {panel === "account" && (
             <>
               <Copy muted label={user.email ?? ""} />
@@ -198,12 +219,13 @@ export default function Profile() {
               <ProfileSection>
                 <Copy heading label="Consentimento e compartilhamento" />
                 {Number.isFinite(consent) && <Copy muted label={"Aceite no cadastro em " + consentFormat.format(consent)} />}
-                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a um provedor externo, nos Estados Unidos, só durante a sessão. Com o compartilhamento de check-in ativo, cada agente recebe apenas dados pertinentes ao seu tema, como humor e estresse para Saúde mental." />
-                <SettingsToggle label="Compartilhar check-in com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
+                <Copy label="As respostas do questionário e o histórico de permissões ficam salvos na sua conta. O envio automático do perfil e dos registros aos agentes ainda está em preparação." />
+                <Copy label="Ao usar o chat, a mensagem que você envia é processada no servidor do Cultiva. Se precisar recorrer ao Groq, nos Estados Unidos, o app pede sua autorização para a sessão." />
                 <Copy label="Compartilhar conversas com a equipe é opcional e vem desligado. Ligado, o texto das suas conversas, com dados pessoais mascarados, pode ser visto pela equipe do Cultiva numa ferramenta de análise nos Estados Unidos, para melhorar as respostas. Desligado, a equipe vê só dados técnicos, como tempo de resposta e se houve citação, sem o texto. Você pode desligar quando quiser. Mensagens em que o app detecta risco nunca têm o texto compartilhado." />
                 <SettingsToggle label="Compartilhar conversas com a equipe" enabled={sharingChats} disabled={action.busy} change={changeSharingChats} />
-                <Copy muted label="Cada agente lembra a conversa anterior para entender perguntas curtas; apagar as conversas pelo Perfil também apaga esse histórico. Notas, documentos, anexos e observações privadas só entram na conversa quando você compartilha o conteúdo." />
+                <Copy muted label="O histórico da conversa ajuda o agente a entender perguntas anteriores. A memória da IA é uma permissão separada para usar Fatos entre conversas. Desativar a memória interrompe a extração e o uso de Fatos após a confirmação do servidor. O histórico de conversa pode ser apagado nesta tela." />
               </ProfileSection>
+              <ConfiguracoesDeConsentimento />
               <ProfileSection>
                 <Copy heading label="Exclusão de dados" />
                 <Copy muted label="Cada ação abaixo exige confirmação." />

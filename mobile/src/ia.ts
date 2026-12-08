@@ -11,12 +11,14 @@ export const timeouts = { chat: 120_000, plano: 120_000, transcricao: 60_000, ro
 export async function chamarIA<T>(
   caminho: string,
   corpo?: FormData | object,
-  opcoes?: { timeoutMs?: number; metodo?: "POST" | "DELETE" },
+  opcoes?: { timeoutMs?: number; metodo?: "POST" | "DELETE" | "PUT"; usuarioId?: string },
 ) {
   if (!baseUrl) throw new Error("Configure EXPO_PUBLIC_CULTIVA_API_URL com o endereço da API de IA.")
   const { data, error } = await client().auth.getSession()
   const token = data.session?.access_token
   if (error || !token) throw new Error("Sua sessão expirou. Entre novamente para usar a IA.")
+  if (opcoes?.usuarioId && data.session?.user.id !== opcoes.usuarioId)
+    throw new Error("A conta mudou. Entre novamente para atualizar o consentimento.")
   return requisitar<T>({
     baseUrl, token, caminho, corpo, metodo: opcoes?.metodo, timeoutMs: opcoes?.timeoutMs ?? timeouts.chat,
     fetcher: corpo instanceof FormData ? fetchPorXhr : undefined,

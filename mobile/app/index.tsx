@@ -96,7 +96,7 @@ function Access() {
           email: address,
           password,
           options: {
-            data: { name: name.trim(), consent_at: new Date().toISOString() },
+            data: { name: name.trim(), consent_at: new Date().toISOString(), oferecer_questionario: true },
           },
         })
         fail(error)

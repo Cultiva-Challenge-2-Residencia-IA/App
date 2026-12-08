@@ -29,6 +29,7 @@ import {
   type Message,
 } from "../../src/backend"
 import { usePreferences } from "../../src/preferences"
+import { lerPerfil } from "../../src/onboarding"
 import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { tamanhoDe, tipoDe } from "../../src/arquivos"
 import { agendaDraft, type TaskDraft } from "../../src/agenda-suggestions"
@@ -82,6 +83,8 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       .select("content").eq("id", id).maybeSingle()
     fail(questionError)
     if (!pergunta?.content) throw new Error("A mensagem não foi encontrada.")
+    if (lerPerfil(values.perfil).revogacaoPendente)
+      throw new Error("Sincronize a memória em Perfil > Dados e privacidade antes de continuar no chat.")
     const sessao = (await database.auth.getSession()).data.session
     if (!sessao) throw new Error("Sua sessão expirou. Entre novamente para usar o chat.")
     const data = await comConsentimento(permitirExterno => chamarIA<{ texto: string; citacoes?: string[] }>(
