@@ -33,7 +33,7 @@ describe("montarContextoIA (#8)", () => {
       events: [
         { id: "e1", type: "study.subject.created", payload: { subject: "Cálculo" }, created_at: "2026-12-08T08:00:00Z" },
       ],
-      tasks: [{ id: "t1", title: "Lista 1", category: "Estudos", due_date: "2026-12-09", done: false }],
+      tasks: [{ id: "t1", label: "Lista 1", category: "Estudos", due_date: "2026-12-09", due_time: null, done: false, created_at: "2026-12-08T00:00:00Z" }],
       today: "2026-12-08",
       tomPreferido: "Objetivo",
     })
@@ -53,10 +53,12 @@ describe("montarContextoIA (#8)", () => {
 
     const muitasTarefas = Array.from({ length: 30 }, (_, i) => ({
       id: `t${i}`,
-      title: `Tarefa ${i} ` + "x".repeat(250),
+      label: `Tarefa ${i} ` + "x".repeat(250),
       category: "Estudos",
       due_date: "2026-12-09",
+      due_time: null,
       done: false,
+      created_at: "2026-12-08T00:00:00Z",
     }))
 
     const ctx = montarContextoIA({

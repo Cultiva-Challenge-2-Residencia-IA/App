@@ -136,7 +136,7 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
     const tarefasProximas = cortarLista(
       tasks
         .filter(t => !t.done && t.due_date >= today)
-        .map(t => `${t.title} (${t.due_date})`),
+        .map(t => `${t.label} (${t.due_date})`),
     )
     if (materias.length > 0 || tarefasProximas.length > 0) {
       contexto.estudos = { materias, tarefas_proximas: tarefasProximas }
