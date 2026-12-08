@@ -2,7 +2,7 @@
   "expo": {
     "name": "Cultiva",
     "slug": "cultiva",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "scheme": "cultiva",
     "platforms": [
       "ios",
@@ -11,7 +11,7 @@
     ],
     "android": {
       "package": "br.com.cultiva.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#d7ed54"
