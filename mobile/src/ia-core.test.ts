@@ -5,7 +5,7 @@ const resposta = (status: number, corpo: unknown) =>
   ({ ok: status < 400, status, json: async () => corpo }) as Response
 
 const pedido = (fetcher: typeof fetch, corpo: object = { a: 1 }) =>
-  ({ baseUrl: "https://api.exemplo/", token: "t", caminho: "/chat/nutricao", corpo, timeoutMs: 1000, fetcher })
+  ({ baseUrl: "https://api.exemplo/", token: "t", caminho: "/chat/nutricao", corpo, timeoutMs: 1000, connectionClose: true, fetcher })
 
 describe("requisitar", () => {
   it("manda o token e o corpo em JSON e devolve a resposta", async () => {
@@ -14,6 +14,7 @@ describe("requisitar", () => {
     const [url, init] = fetcher.mock.calls[0]
     expect(url).toBe("https://api.exemplo/chat/nutricao")
     expect(init.headers.Authorization).toBe("Bearer t")
+    expect(init.headers.Connection).toBe("close")
     expect(init.body).toBe('{"a":1}')
   })
 
@@ -69,12 +70,19 @@ describe("requisitar", () => {
     await expect(requisitar(pedido(fetcher))).rejects.toThrow("PDF sem texto.")
   })
 
-  it("converte falha de rede e tempo esgotado", async () => {
+  it("converte falha de rede", async () => {
     await expect(requisitar(pedido(vi.fn().mockRejectedValue(new TypeError("net"))))).rejects.toThrow("conexão")
-    const abortado = Object.assign(new Error("a"), { name: "AbortError" })
-    const erro = (await requisitar(pedido(vi.fn().mockRejectedValue(abortado))).catch(e => e)) as IaErro
-    expect(erro).toBeInstanceOf(IaErro)
-    expect(erro.message).toContain("demorou")
+  })
+
+  it("mapeia o erro do fetch como tempo esgotado quando o prazo aborta o sinal", async () => {
+    const fetcher: typeof fetch = vi.fn((_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(Object.assign(new Error("Fetch request has been canceled"), { name: "FetchError" }))
+        })
+      }),
+    )
+    await expect(requisitar({ ...pedido(fetcher), timeoutMs: 0 })).rejects.toThrow("A IA demorou demais para responder.")
   })
 })
 

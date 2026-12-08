@@ -40,6 +40,7 @@ export type PedidoIA = {
   corpo?: FormData | object
   metodo?: "POST" | "PUT" | "DELETE"
   timeoutMs: number
+  connectionClose?: boolean
   fetcher?: typeof fetch
 }
 
@@ -79,6 +80,7 @@ export async function requisitar<T>(pedido: PedidoIA): Promise<T> {
       headers: {
         Authorization: "Bearer " + pedido.token,
         Accept: "application/json",
+        ...(pedido.connectionClose ? { Connection: "close" } : {}),
         ...(formulario || semCorpo ? {} : { "Content-Type": "application/json" }),
       },
       body: semCorpo ? undefined : formulario ? (pedido.corpo as FormData) : JSON.stringify(pedido.corpo),
@@ -89,7 +91,7 @@ export async function requisitar<T>(pedido: PedidoIA): Promise<T> {
     return corpo as T
   } catch (erro) {
     if (erro instanceof IaErro) throw erro
-    if ((erro as { name?: string })?.name === "AbortError")
+    if (controle.signal.aborted)
       throw new IaErro("A IA demorou demais para responder. Tente de novo.")
     const causa = erro instanceof Error ? erro.message : String(erro)
     throw new IaErro("Não foi possível falar com o serviço de IA. Verifique a conexão. (" + causa.slice(0, 160) + ")")
