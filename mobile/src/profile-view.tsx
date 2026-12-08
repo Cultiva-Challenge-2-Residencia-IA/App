@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from "react-native"
+import { Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from "react-native"
 import { useMotionReduced } from "./motion"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { Icon, type IconName } from "./icons"
@@ -8,9 +8,10 @@ import { themes, tones, usePalette } from "./ui"
 export type ThemeName = keyof typeof themes
 const themeNames: Record<ThemeName, string> = { punk: "Punk", cutie: "Cutie", gothic: "Gothic", neon: "Neon" }
 
-export function AccountPanel({ name, email, onEdit }: {
+export function AccountPanel({ name, email, photoUri, onEdit }: {
   name: string
   email: string
+  photoUri?: string
   onEdit: () => void
 }) {
   const color = usePalette()
@@ -22,7 +23,9 @@ export function AccountPanel({ name, email, onEdit }: {
     <View style={[styles.account, { backgroundColor: color.hero }]}>
       <View style={styles.identity}>
         <View importantForAccessibility="no-hide-descendants" style={[styles.avatar, { backgroundColor: color.lime }]}>
-          {initials ? <Text style={styles.initials}>{initials}</Text> : <Icon name="user" color={tones.onAction} size={27} />}
+          {photoUri
+            ? <Image source={{ uri: photoUri }} style={styles.avatarImage} />
+            : initials ? <Text style={styles.initials}>{initials}</Text> : <Icon name="user" color={tones.onAction} size={27} />}
         </View>
         <View style={styles.accountText}>
           <Text accessibilityRole="header" style={styles.accountTitle}>{name || "Sua conta"}</Text>
@@ -153,7 +156,8 @@ export function ProfileSheet({ title, close, children }: { title: string; close:
 const styles = StyleSheet.create({
   account: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, padding: 13, borderRadius: 15 },
   identity: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 175 },
-  avatar: { width: 54, height: 54, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  avatarImage: { width: "100%", height: "100%" },
   initials: { fontSize: 22, fontWeight: "900", color: tones.onAction },
   accountText: { flex: 1, gap: 3 },
   accountTitle: { fontSize: 21, fontWeight: "900", letterSpacing: -0.4, color: tones.onCanvas },

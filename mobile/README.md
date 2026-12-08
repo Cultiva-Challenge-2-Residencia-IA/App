@@ -33,6 +33,7 @@ Diferenças em relação ao app Android:
 - arquivos exportados (registros em CSV, anexos) são baixados em vez de abrir o compartilhamento do sistema (`src/arquivos.web.ts`);
 - confirmações e campos de data e hora usam os componentes do navegador (`src/alerta-web.ts`, `src/date-time-field.web.tsx`);
 - a API de IA precisa liberar a origem do site em `CULTIVA_CORS_ORIGENS`.
+- as fotos de perfil ficam no bucket privado `profile-photos` do Supabase Storage; cada conta só pode ler e alterar arquivos na própria pasta, e cada imagem pode ter até 5 MB (JPEG, PNG ou WebP).
 - o iPhone não tem botão Instalar: na tela de login, no Safari ou no Chrome do iOS e com o app ainda aberto no navegador, aparece um aviso que ensina "Compartilhar > Adicionar à Tela de Início". "Agora não" só o esconde até a tela de login ser aberta de novo (ele volta a cada login novo); não aparece no app já instalado, no Android nem no computador (`src/aviso-instalacao.web.tsx`; a regra está em `src/aviso-instalacao-core.ts`).
 
 O manifesto, os ícones e as meta tags do iPhone ficam em `public/`, que o Expo copia para `dist/`.
@@ -73,6 +74,8 @@ npm run bundle
 ```
 
 Na raiz do repositório, `supabase test db` executa os testes pgTAP contra o Supabase local. Eles cobrem persistência, retry de check-in, validação de limites, isolamento entre contas e exclusão em cascata.
+
+**Fotos de perfil:** aplique a migração `202612080001_profile_photos.sql` no projeto Supabase (`supabase db push --remote`, após conferir com `supabase db push --dry-run --remote`). Ela cria o bucket privado e as políticas de acesso; não é necessário criar o bucket manualmente no Dashboard. A foto é enviada à pasta do ID da conta e o caminho fica nos metadados do usuário autenticado. O app usa um link temporário para exibi-la, sem tornar a imagem pública.
 
 Em dois dispositivos, teste cadastro e confirmação, recuperação por código, login, check-in com duas tarefas, alteração e conclusão na agenda, pesquisa de notas, chat com e sem contexto, câmera/galeria, CSV, permissões de notificações e retorno à sessão após reiniciar. Use uma segunda conta para verificar o isolamento. Teste exclusão com uma conta descartável.
 

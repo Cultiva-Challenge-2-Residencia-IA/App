@@ -1,8 +1,11 @@
-import { useState } from "react"
-import { Alert, Linking } from "react-native"
+import { useEffect, useState } from "react"
+import { Alert, Linking, Platform } from "react-native"
 import { useRouter } from "expo-router"
+import * as ImagePicker from "expo-image-picker"
+import { randomUUID } from "expo-crypto"
 import { useAccount } from "../../src/session"
 import { client, fail, remove } from "../../src/backend"
+import { lerBytes, tipoDe } from "../../src/arquivos"
 import { usePreferences } from "../../src/preferences"
 import { ReminderSettings } from "../../src/reminder-settings"
 import { clearReminders } from "../../src/reminders"
@@ -21,6 +24,13 @@ const headings: Record<Panel, string> = {
   onboarding: "Perfil e rotina para a IA",
 }
 const consentFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" })
+const maxProfilePhotoBytes = 5 * 1024 * 1024
+
+function ownProfilePhotoPath(path: unknown, userId: string) {
+  return typeof path === "string" && path.startsWith(`${userId}/`) && !path.includes("..")
+    ? path
+    : undefined
+}
 
 function confirmDelete(title: string, description: string, label: string, removeItem: () => void) {
   Alert.alert(title, description, [
@@ -39,8 +49,10 @@ export default function Profile() {
   const [draftName, setDraftName] = useState("")
   const [contactName, setContactName] = useState("")
   const [phone, setPhone] = useState("")
+  const [photoUri, setPhotoUri] = useState("")
 
   const name = typeof user.user_metadata.name === "string" ? user.user_metadata.name : ""
+  const photoPath = ownProfilePhotoPath(user.user_metadata.avatar_path, user.id)
   const consent = typeof user.user_metadata.consent_at === "string" ? Date.parse(user.user_metadata.consent_at) : NaN
   const contact = values.contact as { name?: string; phone?: string } | null | undefined
   const consentimentos = lerConsentimentos(values)
@@ -49,6 +61,30 @@ export default function Profile() {
   const theme = typeof values.theme === "string" && Object.hasOwn(themes, values.theme)
     ? values.theme as ThemeName
     : "punk"
+
+  useEffect(() => {
+    let canceled = false
+    if (!photoPath) {
+      setPhotoUri("")
+      return
+    }
+    void client().storage.from("profile-photos").createSignedUrl(photoPath, 60 * 60 * 24)
+      .then(({ data, error }) => {
+        if (canceled) return
+        if (error) {
+          setNotice("Não foi possível carregar a foto de perfil: " + error.message)
+          return
+        }
+        setPhotoUri(data.signedUrl)
+      })
+      .catch((error: unknown) => {
+        if (!canceled) {
+          setNotice("Não foi possível carregar a foto de perfil: " +
+            (error instanceof Error ? error.message : "Tente novamente."))
+        }
+      })
+    return () => { canceled = true }
+  }, [photoPath, user.id])
 
   function open(section: Panel) {
     setNotice("")
@@ -100,6 +136,69 @@ export default function Profile() {
     })
   }
 
+  function chooseProfilePhoto() {
+    void action.run(async () => {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      })
+      if (result.canceled) return
+      const asset = result.assets[0]
+      const mimeType = tipoDe(asset).toLowerCase()
+      const extension = mimeType === "image/jpeg" ? "jpg"
+        : mimeType === "image/png" ? "png"
+        : mimeType === "image/webp" ? "webp"
+        : undefined
+      if (!extension) throw new Error("Selecione uma imagem JPEG, PNG ou WebP.")
+      if (asset.fileSize !== undefined && asset.fileSize > maxProfilePhotoBytes)
+        throw new Error("A foto precisa ter até 5 MB.")
+      let image: ArrayBuffer
+      try {
+        image = await lerBytes(asset)
+      } catch (error) {
+        console.error("[profile-photo] read failed", {
+          platform: Platform.OS,
+          source: asset.file ? "web-file" : "local-uri",
+          mimeType,
+          fileSize: asset.fileSize,
+          errorName: error instanceof Error ? error.name : typeof error,
+          errorMessage: error instanceof Error ? error.message : String(error),
+        })
+        throw new Error("Não foi possível ler a foto selecionada. Tente escolher outra imagem.")
+      }
+      if (image.byteLength > maxProfilePhotoBytes) throw new Error("A foto precisa ter até 5 MB.")
+
+      const storage = client().storage.from("profile-photos")
+      const path = `${user.id}/${randomUUID()}.${extension}`
+      fail((await storage.upload(path, image, { contentType: mimeType, upsert: false })).error)
+      try {
+        fail((await client().auth.updateUser({ data: { avatar_path: path } })).error)
+      } catch (error) {
+        const { error: cleanupError } = await storage.remove([path])
+        if (cleanupError) {
+          throw new Error("Não foi possível atualizar o perfil e a imagem temporária não pôde ser removida: " + cleanupError.message)
+        }
+        throw error
+      }
+      const oldPath = ownProfilePhotoPath(user.user_metadata.avatar_path, user.id)
+      if (oldPath) fail((await storage.remove([oldPath])).error)
+      setNotice("Foto de perfil atualizada.")
+      setPanel(undefined)
+    })
+  }
+
+  function removeProfilePhoto() {
+    void action.run(async () => {
+      const oldPath = ownProfilePhotoPath(user.user_metadata.avatar_path, user.id)
+      if (!oldPath) return
+      fail((await client().auth.updateUser({ data: { avatar_path: null } })).error)
+      fail((await client().storage.from("profile-photos").remove([oldPath])).error)
+      setNotice("Foto de perfil removida.")
+    })
+  }
+
   function deleteConversations() {
     confirmDelete("Apagar todas as conversas?", "A exclusão do histórico é permanente.", "Apagar conversas", () =>
       void action.run(async () => {
@@ -115,6 +214,8 @@ export default function Profile() {
       void action.run(async () => {
         await clearReminders()
         await apagarHistoricoDaIA(user.id).catch(() => undefined)
+        const photoPath = ownProfilePhotoPath(user.user_metadata.avatar_path, user.id)
+        if (photoPath) fail((await client().storage.from("profile-photos").remove([photoPath])).error)
         fail((await client().rpc("delete_my_account")).error)
         fail((await client().auth.signOut({ scope: "local" })).error)
       }),
@@ -130,7 +231,7 @@ export default function Profile() {
 
   return (
     <Page title="Perfil" subtitle="Sua conta e preferências">
-      <AccountPanel name={name} email={user.email ?? ""} onEdit={() => open("account")} />
+      <AccountPanel name={name} email={user.email ?? ""} photoUri={photoUri} onEdit={() => open("account")} />
 
       <ProfileSection>
         <SettingsRow icon="spark" title="Aparência" />
@@ -177,6 +278,10 @@ export default function Profile() {
           {panel === "account" && (
             <>
               <Copy muted label={user.email ?? ""} />
+              <Button label={photoPath ? "Trocar foto de perfil" : "Adicionar foto de perfil"} icon="user"
+                disabled={action.busy} onPress={chooseProfilePhoto} />
+              {!!photoPath && <Button label="Remover foto de perfil" icon="trash" selected={false}
+                disabled={action.busy} onPress={removeProfilePhoto} />}
               <Field label="Nome" value={draftName} onChangeText={setDraftName} maxLength={100} />
               <Button label="Salvar nome" icon="check" disabled={action.busy} onPress={() => void action.run(async () => {
                 if (draftName.trim().length < 2) throw new Error("Informe um nome válido.")
