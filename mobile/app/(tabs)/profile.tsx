@@ -6,16 +6,19 @@ import { client, fail, remove } from "../../src/backend"
 import { usePreferences } from "../../src/preferences"
 import { ReminderSettings } from "../../src/reminder-settings"
 import { clearReminders } from "../../src/reminders"
-import { apagarHistoricoDaIA } from "../../src/ia"
+import { apagarHistoricoDaIA, definirConsentimentoMemoria, salvarPerfilIA } from "../../src/ia"
+import { atualizarConsentimento, lerConsentimentos, perfilParaApi, VERSAO_TERMO_IA, type ChaveConsentimento, type PerfilOnboardingLocal } from "../../src/consentimentos"
+import { OnboardingPerfilForm, ROTULOS_CONSENTIMENTO } from "../../src/onboarding-perfil"
 import { AccountPanel, ProfileSection, ProfileSheet, SettingsRow, SettingsToggle, ThemePreviews, type ThemeName } from "../../src/profile-view"
 import { Button, Copy, Field, Page, Row, Status, themes, useAction } from "../../src/ui"
 
-type Panel = "account" | "reminders" | "safety" | "privacy"
+type Panel = "account" | "reminders" | "safety" | "privacy" | "onboarding"
 const headings: Record<Panel, string> = {
   account: "Editar perfil",
   reminders: "Lembretes",
   safety: "Cuidado e segurança",
   privacy: "Dados e privacidade",
+  onboarding: "Perfil e rotina para a IA",
 }
 const consentFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" })
 
@@ -40,7 +43,8 @@ export default function Profile() {
   const name = typeof user.user_metadata.name === "string" ? user.user_metadata.name : ""
   const consent = typeof user.user_metadata.consent_at === "string" ? Date.parse(user.user_metadata.consent_at) : NaN
   const contact = values.contact as { name?: string; phone?: string } | null | undefined
-  const sharing = values.share_checkin === true
+  const consentimentos = lerConsentimentos(values)
+  const sharing = consentimentos.checkin.aceito
   const sharingChats = values.share_conversations === true
   const theme = typeof values.theme === "string" && Object.hasOwn(themes, values.theme)
     ? values.theme as ThemeName
@@ -61,7 +65,24 @@ export default function Profile() {
   }
 
   function changeSharing(value: boolean) {
-    void action.run(() => save("share_checkin", value))
+    void changeConsent("checkin", value)
+  }
+
+  function changeConsent(chave: ChaveConsentimento, aceito: boolean) {
+    void action.run(async () => {
+      const proximos = atualizarConsentimento(lerConsentimentos(values), chave, aceito)
+      if (chave === "memoria" || chave === "saude") {
+        await definirConsentimentoMemoria(user.id, {
+          memoria: proximos.memoria.aceito,
+          saude: proximos.saude.aceito,
+        })
+        if (proximos.memoria.aceito && values.perfil) {
+          await salvarPerfilIA(user.id, perfilParaApi(values.perfil as PerfilOnboardingLocal, proximos.saude.aceito))
+        }
+      }
+      await save("consentimentos_ia", proximos)
+      if (chave === "checkin") await save("share_checkin", aceito)
+    })
   }
 
   function changeSharingChats(value: boolean) {
@@ -138,6 +159,8 @@ export default function Profile() {
       <ProfileSection>
         <SettingsRow icon="record" title="Dados e privacidade" description="Consentimento e uso das informações"
           open={() => open("privacy")} />
+        <SettingsRow icon="user" title="Perfil e rotina para a IA" description="Objetivos, alimentação, treino e estudos"
+          open={() => open("onboarding")} />
         <SettingsToggle label="Compartilhar check-in com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
         <SettingsToggle label="Compartilhar conversas com a equipe" enabled={sharingChats} disabled={action.busy} change={changeSharingChats} />
       </ProfileSection>
@@ -193,16 +216,23 @@ export default function Profile() {
               </Row>
             </>
           )}
+          {panel === "onboarding" && (
+            <OnboardingPerfilForm onFechar={() => setPanel(undefined)} onSalvo={msg => setNotice(msg)} />
+          )}
           {panel === "privacy" && (
             <>
               <ProfileSection>
                 <Copy heading label="Consentimento e compartilhamento" />
                 {Number.isFinite(consent) && <Copy muted label={"Aceite no cadastro em " + consentFormat.format(consent)} />}
-                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a um provedor externo, nos Estados Unidos, só durante a sessão. Com o compartilhamento de check-in ativo, cada agente recebe apenas dados pertinentes ao seu tema, como humor e estresse para Saúde mental." />
-                <SettingsToggle label="Compartilhar check-in com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
+                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a um provedor externo, nos Estados Unidos, só durante a sessão. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
+                <Copy muted label={`Versão do termo de consentimento: ${VERSAO_TERMO_IA}`} />
+                {ROTULOS_CONSENTIMENTO.map(({ chave, titulo }) => (
+                  <SettingsToggle key={chave} label={titulo} enabled={consentimentos[chave].aceito}
+                    disabled={action.busy} change={v => changeConsent(chave, v)} />
+                ))}
                 <Copy label="Compartilhar conversas com a equipe é opcional e vem desligado. Ligado, o texto das suas conversas, com dados pessoais mascarados, pode ser visto pela equipe do Cultiva numa ferramenta de análise nos Estados Unidos, para melhorar as respostas. Desligado, a equipe vê só dados técnicos, como tempo de resposta e se houve citação, sem o texto. Você pode desligar quando quiser. Mensagens em que o app detecta risco nunca têm o texto compartilhado." />
                 <SettingsToggle label="Compartilhar conversas com a equipe" enabled={sharingChats} disabled={action.busy} change={changeSharingChats} />
-                <Copy muted label="Cada agente lembra a conversa anterior para entender perguntas curtas; apagar as conversas pelo Perfil também apaga esse histórico. Notas, documentos, anexos e observações privadas só entram na conversa quando você compartilha o conteúdo." />
+                <Copy muted label="Cada agente lembra a conversa anterior para entender perguntas curtas; apagar as conversas pelo Perfil também apaga esse histórico. Ao permitir memória, seu perfil de onboarding fica disponível para personalizar respostas (condição de saúde exige consentimento próprio)." />
               </ProfileSection>
               <ProfileSection>
                 <Copy heading label="Exclusão de dados" />

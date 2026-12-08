@@ -12,12 +12,33 @@ export class IaLocalIndisponivel extends IaErro {
   }
 }
 
+export class MemoriaNaoConsentida extends IaErro {
+  constructor(message = "Aceite o uso de memória antes de salvar o perfil.") {
+    super(message, 409)
+    this.name = "MemoriaNaoConsentida"
+  }
+}
+
+export type ConsentimentoMemoria = { memoria: boolean; saude: boolean }
+
+export type PerfilOnboardingIA = {
+  objetivo_alimentar?: string | null
+  padrao_alimentar?: string | null
+  jejum_horarios?: string | null
+  restricao_alergia?: string[]
+  objetivo_treino?: string | null
+  frequencia_treino?: string | null
+  atividade_praticada?: string[]
+  limitacao_fisica?: string[]
+  condicao_saude?: string[]
+}
+
 export type PedidoIA = {
   baseUrl: string
   token: string
   caminho: string
   corpo?: FormData | object
-  metodo?: "POST" | "DELETE"
+  metodo?: "POST" | "PUT" | "DELETE"
   timeoutMs: number
   fetcher?: typeof fetch
 }
@@ -29,6 +50,10 @@ function detalhe(corpo: unknown): string | undefined {
 
 export function erroDaResposta(status: number, corpo: unknown): IaErro {
   if (status === 401) return new IaErro("Sua sessão expirou. Entre novamente para usar a IA.", 401)
+  if (status === 409) {
+    const dados = corpo as { codigo?: unknown } | null
+    if (dados?.codigo === "memoria_nao_consentida") return new MemoriaNaoConsentida(detalhe(corpo))
+  }
   if (status === 429) return new IaErro("Muitos pedidos em pouco tempo. Aguarde um minuto e tente de novo.", 429)
   if (status === 503) {
     const dados = corpo as { codigo?: unknown; externo_disponivel?: unknown; limite_externo?: unknown } | null
