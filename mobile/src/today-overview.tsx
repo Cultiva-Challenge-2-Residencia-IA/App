@@ -6,7 +6,7 @@ import { Icon, type IconName } from "./icons"
 import { AgentMonogram, BotanicalEtching } from "./today-art"
 import { isoWeek, type DayActivity } from "./today-metrics"
 import { useReducedMotion } from "./today-motion"
-import { Button, Copy, Field, Row, tones, usePalette } from "./ui"
+import { Button, Copy, CultivaBrand, Field, Row, tones, usePalette } from "./ui"
 
 const dayFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full" })
 const shortDay = new Intl.DateTimeFormat("pt-BR", { weekday: "short" })
@@ -23,12 +23,7 @@ export function TodayHeader({ day, week, openDay, openProfile }: {
   return (
     <View style={style.header}>
       <View style={style.headerTop}>
-        <View style={style.wordmark}>
-          <View style={[style.logo, { backgroundColor: color.lime }]}>
-            <Icon name="leaf" color={tones.onAction} size={21} />
-          </View>
-          <Text style={[style.brand, { color: color.ink }]}>Cultiva</Text>
-        </View>
+        <CultivaBrand />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Abrir preferências do perfil"
@@ -111,7 +106,7 @@ export function TodayModules({ water, goal, ready, pending, done, total, busy, c
   const [goalText, setGoalText] = useState("")
   const alpha = useRef(new Animated.Value(1)).current
   const last = useRef(water)
-  const split = width >= 356 && fontScale <= 1.25 && !editingGoal
+  const split = width >= 356 && fontScale <= 1.25
   const nextGoal = Number(goalText)
   useEffect(() => {
     const grew = water > last.current
@@ -252,9 +247,6 @@ export function TodayAgents({ openAll, openAgent }: { openAll: () => void; openA
 const style = StyleSheet.create({
   header: { gap: 11 },
   headerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  wordmark: { flexDirection: "row", gap: 10, alignItems: "center" },
-  logo: { width: 35, height: 35, transform: [{ rotate: "-9deg" }], alignItems: "center", justifyContent: "center" },
-  brand: { fontWeight: "800", fontSize: 21, letterSpacing: -0.5 },
   gear: { width: 44, height: 44, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   dateSpread: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 10, minHeight: 108 },
   titleColumn: { flex: 1, gap: 2 },

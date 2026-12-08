@@ -77,6 +77,18 @@ export const themes = {
 export const Palette = createContext(themes.punk)
 export const usePalette = () => useContext(Palette)
 
+export function CultivaBrand() {
+  const color = usePalette()
+  return (
+    <View style={style.brand}>
+      <View style={[style.brandMark, { backgroundColor: color.lime }]}>
+        <Icon name="leaf" size={18} color={tones.onAction} />
+      </View>
+      <Text style={[style.brandName, { color: color.ink }]}>Cultiva</Text>
+    </View>
+  )
+}
+
 export function useAction() {
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -130,12 +142,7 @@ export function Page({
           contentContainerStyle={style.page}
         >
           {header ?? <View style={[style.pageHeader, { borderBottomColor: color.line }]}>
-            <View style={style.brand}>
-              <View style={[style.brandMark, { backgroundColor: color.lime }]}>
-                <Icon name="leaf" size={16} color={tones.onAction} />
-              </View>
-              <Text style={[style.brandName, { color: color.ink }]}>Cultiva</Text>
-            </View>
+            <View style={style.brandSpacing}><CultivaBrand /></View>
             <View style={style.titleRow}>
               {onBack && (
                 <Pressable
@@ -324,10 +331,11 @@ const style = StyleSheet.create({
     maxWidth: 720,
     alignSelf: "center",
   },
-  pageHeader: { gap: 4, paddingTop: 6, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  brand: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
-  brandMark: { width: 26, height: 26, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-8deg" }] },
-  brandName: { fontSize: 13, fontWeight: "800", letterSpacing: 0.5 },
+  pageHeader: { gap: 4, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth },
+  brandSpacing: { marginBottom: 8 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 9 },
+  brandMark: { width: 31, height: 31, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-9deg" }] },
+  brandName: { fontSize: 18, fontWeight: "800" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   backButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 10 },
   backIcon: { transform: [{ rotate: "180deg" }] },

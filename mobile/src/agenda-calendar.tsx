@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from "react-native"
 import { localDay, type Task } from "./backend"
 import { Icon } from "./icons"
-import { Button, Copy, Row, tones, usePalette } from "./ui"
+import { MotionPressable } from "./motion"
+import { Button, Copy, Row, usePalette } from "./ui"
 
 const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short" })
 const month = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" })
@@ -21,7 +22,7 @@ export function AgendaCalendar({ day, days, week, tasks, choose, move, today, to
   const date = new Date(day + "T12:00:00")
   const todayKey = localDay()
   return (
-    <View style={[styles.calendar, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+    <View style={[styles.calendar, { borderColor: colors.line }]}>
       <View style={styles.month}>
         <Pressable accessibilityRole="button" accessibilityLabel="Semana anterior" style={styles.arrow} onPress={() => move(-1)}>
           <View style={styles.previous}><Icon name="arrow" size={21} color={colors.ink} /></View>
@@ -36,23 +37,24 @@ export function AgendaCalendar({ day, days, week, tasks, choose, move, today, to
             const cell = new Date(key + "T12:00:00")
             const active = key === day
             const count = tasks?.filter(task => task.due_date === key).length ?? 0
-            const ink = active ? tones.onAction : colors.ink
+            const ink = colors.ink
             return (
-              <Pressable
+              <MotionPressable
                 key={key}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 accessibilityLabel={full.format(cell) + ", " + count + (count === 1 ? " tarefa" : " tarefas")}
                 onPress={() => choose(key)}
-                style={({ pressed }) => [
+                scale={0.96}
+                style={[
                   styles.day,
-                  { backgroundColor: active ? colors.lime : colors.paper, borderColor: key === todayKey ? colors.muted : "transparent", opacity: pressed ? 0.75 : 1 },
+                  { backgroundColor: colors.paper, borderColor: active ? colors.accent : key === todayKey ? colors.muted : "transparent" },
                 ]}
               >
                 <Text style={[styles.weekday, { color: ink }]}>{weekday.format(cell).replace(/\.$/, "").slice(0, 3)}</Text>
                 <Text style={[styles.number, { color: ink }]}>{cell.getDate()}</Text>
                 <View style={[styles.mark, { backgroundColor: count ? ink : colors.muted, opacity: count ? 1 : 0.45 }]} />
-              </Pressable>
+              </MotionPressable>
             )
           })}
         </View>
