@@ -32,6 +32,10 @@ export function lerBase64(escolhido: Escolhido) {
   return new File(escolhido.uri).base64()
 }
 
+export function lerBytes(escolhido: Escolhido): Promise<ArrayBuffer> {
+  return new File(escolhido.uri).arrayBuffer()
+}
+
 /** Entrega um arquivo ao usuário pelo compartilhamento do sistema (na web, vira um download). */
 export async function compartilhar(arquivo: { nome: string; extensao: string; mime: string; texto?: string; base64?: string; uti?: string }) {
   if (!(await Sharing.isAvailableAsync())) throw new Error("O compartilhamento de arquivos está indisponível neste dispositivo.")

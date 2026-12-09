@@ -2,19 +2,14 @@ import { useState } from "react"
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
 import Svg, { Path } from "./svg"
 import { Icon, type IconName } from "./icons"
-import { tones, usePalette } from "./ui"
+import { CultivaBrand, tones, usePalette } from "./ui"
 
 export function RecordsHeader({ openMenu }: { openMenu: () => void }) {
   const color = usePalette()
   return (
     <View style={[styles.header, { borderBottomColor: color.line }]}>
       <View style={styles.headerTop}>
-        <View style={styles.brand}>
-          <View style={[styles.logo, { backgroundColor: color.lime }]}>
-            <Icon name="leaf" color={tones.onAction} size={18} />
-          </View>
-          <Text style={[styles.wordmark, { color: color.ink }]}>Cultiva</Text>
-        </View>
+        <CultivaBrand />
         <Pressable accessibilityRole="button" accessibilityLabel="Mais ações de Registros"
           onPress={openMenu} style={({ pressed }) => [
             styles.menuButton, { backgroundColor: pressed ? color.line : color.surface },
@@ -181,9 +176,6 @@ export function RecordsTimeline({ groups }: { groups: { day: string; title: stri
 const styles = StyleSheet.create({
   header: { gap: 5, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   headerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  logo: { width: 31, height: 31, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-9deg" }] },
-  wordmark: { fontSize: 18, fontWeight: "800" },
   menuButton: { width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center" },
   title: { fontSize: 48, fontWeight: "900", letterSpacing: -2.6 },
   caption: { fontSize: 14, fontWeight: "500" },

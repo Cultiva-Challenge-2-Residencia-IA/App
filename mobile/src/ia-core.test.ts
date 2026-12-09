@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { comConsentimentoDaSessao, comFontes, mensagemSemIa, reiniciarConsentimento, conversaId, separarFontes, erroDaResposta, formatarRotulo, IaErro, IaLocalIndisponivel, requisitar } from "./ia-core"
+import { comConsentimentoDaSessao, comFontes, mensagemSemIa, reiniciarConsentimento, conversaId, separarFontes, erroDaResposta, formatarRotulo, IaErro, IaLocalIndisponivel, MemoriaNaoConsentida, requisitar } from "./ia-core"
 
 const resposta = (status: number, corpo: unknown) =>
   ({ ok: status < 400, status, json: async () => corpo }) as Response
@@ -25,6 +25,28 @@ describe("requisitar", () => {
     expect(init.method).toBe("DELETE")
     expect(init.body).toBeUndefined()
     expect(init.headers["Content-Type"]).toBeUndefined()
+  })
+
+  it("PUT envia corpo em JSON com Content-Type e mapeia 409 memoria_nao_consentida", async () => {
+    const fetcher = vi.fn().mockResolvedValue(resposta(200, { memoria: true, saude: false }))
+    const dados = await requisitar<{ memoria: boolean; saude: boolean }>({
+      ...pedido(fetcher),
+      metodo: "PUT",
+      caminho: "/chat/usuarios/u/memoria",
+      corpo: { memoria: true, saude: false },
+    })
+    expect(dados.memoria).toBe(true)
+    const [, init] = fetcher.mock.calls[0]
+    expect(init.method).toBe("PUT")
+    expect(init.headers["Content-Type"]).toBe("application/json")
+    expect(init.body).toBe('{"memoria":true,"saude":false}')
+
+    const err409 = await requisitar({
+      ...pedido(vi.fn().mockResolvedValue(resposta(409, { codigo: "memoria_nao_consentida", detail: "Sem aceite." }))),
+      metodo: "PUT",
+      caminho: "/chat/usuarios/u/perfil",
+    }).catch(e => e)
+    expect(err409).toBeInstanceOf(MemoriaNaoConsentida)
   })
 
   it("mapeia 401, 429 e 5xx para mensagens amigáveis", async () => {

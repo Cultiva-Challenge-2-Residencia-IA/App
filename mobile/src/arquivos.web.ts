@@ -27,6 +27,11 @@ export function lerBase64(escolhido: Escolhido) {
   })
 }
 
+export async function lerBytes(escolhido: Escolhido) {
+  if (!escolhido.file) throw new Error("Não foi possível ler o arquivo.")
+  return escolhido.file.arrayBuffer()
+}
+
 /** Na web o arquivo é baixado pelo navegador. */
 export async function compartilhar(arquivo: { nome: string; extensao: string; mime: string; texto?: string; base64?: string; uti?: string }) {
   const partes = arquivo.base64 !== undefined
