@@ -4,9 +4,9 @@ O app usa Expo SDK 58, Expo Router, TypeScript e Supabase. Use Node.js 22.13 ou 
 
 ## Configuração
 
-1. Use um projeto Supabase de demonstração para a entrega. Na raiz do repositório, vincule o projeto com `supabase link --project-ref <ref>` e confira as quatro migrações com `supabase db push --dry-run --remote` antes de rodar `supabase db push --remote`. Os exemplos de CLI usam a versão 3. Para desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
+1. Use um projeto Supabase de demonstração para a entrega. Na raiz do repositório, vincule o projeto com `supabase link --project-ref <ref>` e confira as migrações com `supabase db push --dry-run --remote` antes de rodar `supabase db push --remote`. Os exemplos de CLI usam a versão 3. Para desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
 2. Habilite login por e-mail. O modelo [recovery.html](../supabase/templates/recovery.html) já está configurado para a CLI local. No projeto hospedado, use esse conteúdo em **Authentication → Email Templates → Reset Password**. O Supabase bloqueia a personalização do template no plano gratuito com o provedor de e-mail padrão. Use SMTP próprio para publicar o modelo e enviar e-mails fora da equipe do projeto. Se a confirmação de cadastro estiver ativa, configure também a URL de retorno. Para a demonstração sem SMTP, use uma conta de teste previamente confirmada.
-3. Defina `EXPO_PUBLIC_CULTIVA_API_URL` no `.env` com o endereço público da API de IA (a API precisa ter `CULTIVA_SUPABASE_URL` apontando para este projeto Supabase, para validar o JWT da sessão). Saúde mental e Estudos ainda não têm chat: aparecem como em desenvolvimento.
+3. Defina `EXPO_PUBLIC_CULTIVA_API_URL` no `.env` com o endereço público da API de IA (a API precisa ter `CULTIVA_SUPABASE_URL` apontando para este projeto Supabase, para validar o JWT da sessão). O Chat geral usa `/chat/geral`; Saúde mental e Estudos ainda não têm chat: aparecem como em desenvolvimento.
 4. Em `mobile`, copie `.env.example` para `.env` e preencha a URL e a chave **publicável** do projeto. Aparelhos físicos precisam de uma URL acessível pela rede. Use HTTPS em produção.
 
 ```powershell
@@ -65,7 +65,7 @@ O `assembleRelease` local assina com a chave de debug do template, o que serve p
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
 
-O chat de Nutrição e Saúde física responde pelo backend do Cultiva, com fontes citadas. Como esse backend não gera o rascunho de lembrete, o botão **Revisar lembrete na Agenda** não aparece mais nas respostas do chat; a Agenda continua disponível pelo menu de ações da conversa. O tom da resposta e o contexto do check-in também não são enviados ao backend por enquanto.
+Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. O contexto diário e o tom só são enviados para as áreas com consentimento ativo no Perfil; tarefas de Estudos e matérias também respeitam esse consentimento. Quando a API retornar ações estruturadas, o app só grava tarefas, água ou refeições após confirmação explícita; é possível editar ou ignorar a proposta. O Chat geral não tem Scanner nem Ferramentas.
 
 ```powershell
 npm run typecheck

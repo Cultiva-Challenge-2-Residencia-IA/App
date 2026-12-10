@@ -1,12 +1,12 @@
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
 import { MotionPressable } from "./motion"
 import Svg, { Circle, Ellipse, G, Line, Path } from "./svg"
-import { agents, chatInDevelopment, type Agent } from "./backend"
+import { chatAgents, chatInDevelopment, type ChatAgent } from "./backend"
 import { Icon } from "./icons"
 import { AgentMonogram } from "./today-art"
 import { CultivaBrand, Page, tones, usePalette } from "./ui"
 
-const order = ["nutrition", "physical", "mental", "study"] as const
+const order: ChatAgent[] = ["geral", "nutrition", "physical", "mental", "study"]
 
 function Orbit({ ink, line }: { ink: string; line: string }) {
   return (
@@ -36,7 +36,7 @@ function IntegrationMark({ ink, accent }: { ink: string; accent: string }) {
 }
 
 export function AgentDirectory({ openAgent, openProfile }: {
-  openAgent: (agent: Agent) => void
+  openAgent: (agent: ChatAgent) => void
   openProfile: () => void
 }) {
   const color = usePalette()
@@ -66,8 +66,8 @@ export function AgentDirectory({ openAgent, openProfile }: {
           const dark = index === 1 || index === 2
           const ink = dark ? tones.onCanvas : color.ink
           return (
-            <MotionPressable key={agent} accessibilityRole="button" accessibilityLabel={`Abrir ${agents[agent].title}`}
-              accessibilityHint={agents[agent].description} onPress={() => openAgent(agent)}
+            <MotionPressable key={agent} accessibilityRole="button"             accessibilityLabel={`Abrir ${chatAgents[agent].title}`}
+              accessibilityHint={chatAgents[agent].description} onPress={() => openAgent(agent)}
               style={[
                 styles.tile,
                 { flexBasis: columns ? "47%" : "100%", backgroundColor: dark ? color.hero : color.surface,
@@ -85,9 +85,9 @@ export function AgentDirectory({ openAgent, openProfile }: {
                 </View>
                 <View style={styles.arrow}><Icon name="arrow" color={ink} size={21} /></View>
               </View>
-              <Text style={[styles.cardTitle, { color: ink }]}>{agents[agent].title}</Text>
+              <Text style={[styles.cardTitle, { color: ink }]}>{chatAgents[agent].title}</Text>
               <Text style={[styles.description, { color: ink }]}>
-                {agents[agent].description}{chatInDevelopment.includes(agent) ? " (chat em desenvolvimento)" : ""}
+                {chatAgents[agent].description}{agent !== "geral" && chatInDevelopment.includes(agent) ? " (chat em desenvolvimento)" : ""}
               </Text>
             </MotionPressable>
           )

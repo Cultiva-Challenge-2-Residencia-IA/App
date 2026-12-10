@@ -3,18 +3,19 @@ import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, Share, Styl
 import { MotionPressable } from "./motion"
 import Svg, { Defs, Path, Pattern, Rect } from "./svg"
 import { AgentMenu, type MenuAction } from "./agent-workspace"
-import { agents, localDay, type Agent, type Message } from "./backend"
+import { chatAgents, localDay, type ChatAgent, type Message } from "./backend"
+import { ChatActionCard } from "./chat-action-card"
+import type { ChatAction } from "./chat-actions"
 import { Icon, type IconName } from "./icons"
 import { useAccount } from "./session"
 import { AgentMonogram } from "./today-art"
 import { Button, Status, tones, usePalette } from "./ui"
-import { agendaSuggestion, type TaskDraft } from "./agenda-suggestions"
 import { ChatMarkdown } from "./chat-markdown"
 import { ChatSources } from "./chat-sources"
 import { separarFontes } from "./ia-core"
 
 type Suggestion = { label: string; icon: IconName; prompt: string }
-const prompts: Record<Agent, Suggestion[]> = {
+const prompts: Record<ChatAgent, Suggestion[]> = {
   nutrition: [
     { label: "Planejar refeições", icon: "calendar", prompt: "Pode me ajudar a planejar refeições para a semana?" },
     { label: "Lista de compras", icon: "note", prompt: "Me ajude a montar uma lista de compras." },
@@ -36,19 +37,24 @@ const prompts: Record<Agent, Suggestion[]> = {
     { label: "Revisar conteúdo", icon: "book", prompt: "Me ajude a revisar um conteúdo." },
     { label: "Tirar dúvida", icon: "message", prompt: "Tenho uma dúvida sobre um conteúdo que estou estudando." },
   ],
+  geral: [
+    { label: "Nutrição e movimento", icon: "spark", prompt: "Quero organizar minha rotina de alimentação e atividade física." },
+    { label: "Planejar minha semana", icon: "calendar", prompt: "Me ajude a organizar prioridades para esta semana." },
+  ],
 }
 
-const intro: Record<Agent, string> = {
+const intro: Record<ChatAgent, string> = {
   nutrition: "Posso ajudar você a organizar refeições, compras e registros de hidratação.",
   physical: "Podemos organizar sua rotina de movimento ou preparar perguntas para sua próxima sessão.",
   mental: "Este é um espaço para fazer uma pausa, refletir e organizar pontos para conversar.",
   study: "Posso ajudar você a planejar, revisar conteúdos e organizar sua rotina de estudos.",
+  geral: "Converse com o Orquestrador para integrar suas necessidades entre as áreas do Cultiva.",
 }
 
 const dateLabel = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" })
 const timeLabel = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
-function Avatar({ agent }: { agent: Agent }) {
+function Avatar({ agent }: { agent: ChatAgent }) {
   const colors = usePalette()
   return (
     <View style={[styles.avatar, { backgroundColor: colors.lime }]} importantForAccessibility="no-hide-descendants">
@@ -73,9 +79,9 @@ function ChatGrid() {
   )
 }
 
-export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, openAgenda, actions, saveNote, unavailable }: {
+export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onAction, unavailable }: {
   saveNote: (message: Message, text: string) => void
-  agent: Agent
+  agent: ChatAgent
   messages?: Message[]
   draft: string
   changeDraft: (text: string) => void
@@ -84,7 +90,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   send: () => void
   retry: () => void
   refresh: () => void
-  openAgenda: (draft: TaskDraft) => void
+  onAction: (messageId: string, index: number, action: ChatAction) => void
   actions: MenuAction[]
   unavailable?: boolean
 }) {
@@ -143,9 +149,6 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
             const newDay = !previous || localDay(new Date(previous.created_at)) !== day
             const assistant = item.role === "assistant"
             const { texto: body, fontes } = assistant ? separarFontes(item.content) : { texto: item.content, fontes: [] }
-            const { text, draft: proposal } = assistant
-              ? agendaSuggestion(agent, body)
-              : { text: body, draft: undefined }
             return (
               <View style={styles.messageGroup}>
                 {newDay && (
@@ -156,15 +159,20 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
                     styles.bubble, assistant ? styles.assistant : styles.user,
                     { backgroundColor: assistant ? colors.surface : colors.lime },
                   ]}>
-                    {assistant && <Text style={[styles.byline, { color: colors.muted }]}>{agents[agent].title}</Text>}
-                    {!!text && (assistant ? <ChatMarkdown text={text} /> :
-                      <Text selectable style={[styles.message, { color: tones.onAction }]}>{text}</Text>)}
+                    {assistant && <Text style={[styles.byline, { color: colors.muted }]}>{chatAgents[agent].title}</Text>}
+                    {!!body && (assistant ? <ChatMarkdown text={body} /> :
+                      <Text selectable style={[styles.message, { color: tones.onAction }]}>{body}</Text>)}
                     {assistant && <ChatSources sources={fontes} />}
-                    {proposal && <Button label="Revisar lembrete" icon="calendar" selected={false} onPress={() => openAgenda(proposal)} />}
+                    {assistant && item.actions?.map((proposal, actionIndex) =>
+                      proposal.decisao === "confirmada" || proposal.decisao === "ignorada" ? null : (
+                        <ChatActionCard key={actionIndex} proposal={proposal} busy={busy}
+                          onConfirm={updated => onAction(item.id, actionIndex, { ...updated, decisao: "processando" })}
+                          onIgnore={() => onAction(item.id, actionIndex, { ...proposal, decisao: "ignorada" })} />
+                      ))}
                     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
                       <Text style={[styles.timestamp, { color: assistant ? colors.muted : tones.onAction }]}>{timeLabel.format(date)}</Text>
-                      {!!text && <Pressable accessibilityRole="button" accessibilityLabel="Ações da mensagem"
-                        onPress={() => { Keyboard.dismiss(); setSelectedMessage({ item, text }) }} style={styles.messageAction}>
+                      {!!body && <Pressable accessibilityRole="button" accessibilityLabel="Ações da mensagem"
+                        onPress={() => { Keyboard.dismiss(); setSelectedMessage({ item, text: body }) }} style={styles.messageAction}>
                         <Icon name="settings" size={17} color={assistant ? colors.muted : tones.onAction} />
                       </Pressable>}
                     </View>
@@ -259,7 +267,9 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
       <AgentMenu title="Ações da conversa" visible={menu} close={() => setMenu(false)} actions={actions} />
       <AgentMenu title="Ações da mensagem" visible={!!selectedMessage} close={() => setSelectedMessage(undefined)}
         actions={selectedMessage ? [
-          { label: "Salvar como nota", icon: "note", run: () => saveNote(selectedMessage.item, selectedMessage.text) },
+          ...(agent === "geral" ? [] : [
+            { label: "Salvar como nota", icon: "note" as const, run: () => saveNote(selectedMessage.item, selectedMessage.text) },
+          ]),
           ...(Platform.OS === "web" ? [] : [{
             label: "Compartilhar texto", icon: "arrow" as const,
             run: () => { void Share.share({ message: selectedMessage.text }).catch(() => {}) },

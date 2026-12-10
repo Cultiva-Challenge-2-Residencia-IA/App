@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
-import { Alert, Image, View } from "react-native"
+import { Alert, Image, Platform, View } from "react-native"
 import * as ImagePicker from "expo-image-picker"
 import * as DocumentPicker from "expo-document-picker"
 import * as Clipboard from "expo-clipboard"
@@ -17,7 +17,7 @@ import { useNotebook } from "../../src/notebook-data"
 import { AgentWorkspace, type WorkspaceTab } from "../../src/agent-workspace"
 import { randomUUID } from "expo-crypto"
 import {
-  agents,
+  chatAgents,
   chatInDevelopment,
   client,
   fail,
@@ -25,13 +25,22 @@ import {
   put,
   rows,
   type Agent,
+  type ChatAgent,
+  type CheckIn,
   type Event,
   type Message,
+  type Task,
 } from "../../src/backend"
+import { montarContextoIA } from "../../src/contexto-ia"
 import { usePreferences } from "../../src/preferences"
 import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { tamanhoDe, tipoDe } from "../../src/arquivos"
 import { agendaDraft, type TaskDraft } from "../../src/agenda-suggestions"
+import { parseChatActions, type ChatAction } from "../../src/chat-actions"
+import { lerConsentimentos } from "../../src/consentimentos"
+import { readPlan } from "../../src/nutrition-data"
+import { setTaskReminder } from "../../src/reminders"
+import { textoDaResposta } from "../../src/chat-response"
 import {
   Button,
   Card,
@@ -42,10 +51,14 @@ import {
   useAction,
 } from "../../src/ui"
 
-const chatPath = { nutrition: "nutricao", physical: "saude-fisica" } as const
+const chatPath: Partial<Record<ChatAgent, string>> = {
+  nutrition: "nutricao",
+  physical: "saude-fisica",
+  geral: "geral",
+}
 
 function Chat({ agent, draft, setDraft, changeTab }: {
-  agent: Agent
+  agent: ChatAgent
   draft: string
   setDraft: (draft: string) => void
   changeTab: (tab: WorkspaceTab) => void
@@ -57,11 +70,11 @@ function Chat({ agent, draft, setDraft, changeTab }: {
   const notebook = useNotebook()
   const { values } = usePreferences()
   async function load() {
-    setMessages(
-      (
-        await rows<Message>("messages", { column: "agent", value: agent })
-      ).reverse(),
-    )
+    const messages = await rows<Message>("messages", { column: "agent", value: agent })
+    setMessages(messages.reverse().map(message => ({
+      ...message,
+      actions: parseChatActions(message.actions),
+    })))
   }
   useFocusEffect(
     useCallback(() => {
@@ -84,17 +97,42 @@ function Chat({ agent, draft, setDraft, changeTab }: {
     if (!pergunta?.content) throw new Error("A mensagem não foi encontrada.")
     const sessao = (await database.auth.getSession()).data.session
     if (!sessao) throw new Error("Sua sessão expirou. Entre novamente para usar o chat.")
-    const data = await comConsentimento(permitirExterno => chamarIA<{ texto: string; citacoes?: string[] }>(
-      "/chat/" + chatPath[agent as keyof typeof chatPath],
+    const [checkins, events, tasks] = await Promise.all([
+      rows<CheckIn>("checkins"),
+      rows<Event>("events"),
+      rows<Task>("tasks"),
+    ])
+    const contexto = montarContextoIA({
+      consentimentos: lerConsentimentos(values),
+      checkin: checkins[0],
+      values,
+      events,
+      tasks,
+      today: localDay(),
+      tomPreferido: typeof values[agent + "_tone"] === "string" ? values[agent + "_tone"] as string : undefined,
+    })
+    const path = chatPath[agent]
+    if (!path) throw new Error("Este chat ainda está em desenvolvimento.")
+    const data = await comConsentimento(permitirExterno => chamarIA<{
+      texto: string
+      citacoes?: string[]
+      acoes?: unknown
+      areas?: unknown
+      modo_sincronizacao?: unknown
+      redirecionamento?: unknown
+    }>(
+      "/chat/" + path,
       { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno,
-        compartilhar_texto: values.share_conversations === true },
+        compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}) },
       { timeoutMs: timeouts.chat },
     ), "chat")
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
+    const acoes = parseChatActions(data.acoes)
     const { error: saveError } = await database.from("messages").upsert({
       agent,
       role: "assistant",
-      content: comFontes(data.texto, data.citacoes),
+      content: comFontes(textoDaResposta(agent, data), data.citacoes),
+      actions: acoes,
       model: "cultiva-backend",
       in_reply_to: id,
     }, { onConflict: "in_reply_to", ignoreDuplicates: true })
@@ -107,13 +145,88 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       Alert.alert("Nada para copiar", "Esta conversa ainda não tem mensagens.")
       return
     }
-    await Clipboard.setStringAsync(formatarConversa(agents[agent].title, messages))
+    await Clipboard.setStringAsync(formatarConversa(chatAgents[agent].title, messages))
     Alert.alert("Conversa copiada", messages.length + (messages.length === 1 ? " mensagem copiada" : " mensagens copiadas") + " para a área de transferência.")
   }
 
   const last = messages?.at(-1)
   function openAgenda(task: TaskDraft) {
     router.navigate({ pathname: "/agenda", params: { draft: JSON.stringify(task) } })
+  }
+  async function saveActions(messageId: string, actions: ChatAction[]) {
+    await put("messages", { actions }, messageId)
+    setMessages(current => current?.map(message =>
+      message.id === messageId ? { ...message, actions } : message))
+  }
+  async function executeAction(proposal: ChatAction, operationId: string) {
+    if (proposal.tipo === "tarefa.criar") {
+      const { label, due_date, due_time, category } = proposal.argumentos
+      const { error } = await client().from("tasks").upsert({
+        id: operationId, label, due_date, due_time: due_time ?? null, category,
+      }, { onConflict: "id" })
+      fail(error)
+      if (due_time && Platform.OS !== "web") {
+        const reminderDate = new Date(due_date + "T" + due_time + ":00")
+        if (reminderDate.getTime() > Date.now())
+          await setTaskReminder(operationId, label, reminderDate)
+      }
+      return
+    }
+
+    if (proposal.tipo === "agua.registrar") {
+      const { error } = await client().from("events").upsert({
+        id: operationId,
+        type: "water.logged",
+        payload: { amount: proposal.argumentos.amount, source: "agent-chat", day: localDay() },
+      }, { onConflict: "id" })
+      fail(error)
+      return
+    }
+
+    if (!lerConsentimentos(values).nutricao.aceito)
+      throw new Error("O consentimento de Nutrição foi revogado; a refeição não foi registrada.")
+    const plan = readPlan(values.nutrition_plan)
+    const meal = plan?.meals.find(item => item.id === proposal.argumentos.mealId)
+    if (!plan || !meal) throw new Error("A refeição não está no plano ativo. Atualize a conversa.")
+    const { error } = await client().from("events").upsert({
+      id: operationId,
+      type: "nutrition.meal.logged",
+      payload: {
+        planId: plan.id,
+        mealId: meal.id,
+        mealName: meal.name,
+        day: localDay(),
+        status: proposal.argumentos.status,
+        actual: "",
+      },
+    }, { onConflict: "id" })
+    fail(error)
+  }
+  function handleAction(messageId: string, index: number, proposed: ChatAction) {
+    void action.run(async () => {
+      const message = messages?.find(item => item.id === messageId)
+      const current = parseChatActions(message?.actions)[index]
+      if (!message || !current || current.decisao === "confirmada" || current.decisao === "ignorada")
+        throw new Error("Esta ação não está mais disponível. Atualize a conversa.")
+
+      if (proposed.decisao === "ignorada") {
+        const actions = parseChatActions(message.actions)
+        actions[index] = { ...current, decisao: "ignorada" }
+        await saveActions(messageId, actions)
+        return
+      }
+
+      const edited = parseChatActions([proposed])[0]
+      if (!edited) throw new Error("Revise os dados da ação antes de confirmar.")
+      const operationId = current.operationId ?? randomUUID()
+      const pendingAction = { ...edited, decisao: "processando" as const, operationId }
+      const actions = parseChatActions(message.actions)
+      actions[index] = pendingAction
+      await saveActions(messageId, actions)
+      await executeAction(pendingAction, operationId)
+      actions[index] = { ...pendingAction, decisao: "confirmada" }
+      await saveActions(messageId, actions)
+    })
   }
   function send() {
     const content = draft.trim()
@@ -132,6 +245,7 @@ function Chat({ agent, draft, setDraft, changeTab }: {
   }
 
   function saveNote(message: Message, text: string) {
+    if (agent === "geral") return
     if (!notebook.notes) {
       Alert.alert("Caderno indisponível", notebook.error ?? "Aguarde o carregamento das notas.")
       return
@@ -169,14 +283,16 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       draft={draft}
       changeDraft={setDraft}
       busy={action.busy}
-      unavailable={chatInDevelopment.includes(agent)}
+      unavailable={agent !== "geral" && chatInDevelopment.includes(agent)}
       error={action.error}
       send={send}
       retry={() => { if (last?.role === "user") void action.run(() => reply(last.id)) }}
       refresh={() => void action.run(load)}
-      openAgenda={openAgenda}
+      onAction={handleAction}
       saveNote={saveNote}
-      actions={[
+      actions={agent === "geral" ? [
+        { label: "Copiar conversa", icon: "note", run: () => void copyChat() },
+      ] : [
         { label: "Criar lembrete na Agenda", icon: "calendar", run: () => openAgenda(agendaDraft(agent)) },
         { label: "Abrir Scanner", icon: "scan", run: () => changeTab("Scanner") },
         { label: "Usar relatório", icon: "record", run: () => changeTab("Ferramentas") },
@@ -399,11 +515,11 @@ function Settings({ agent }: { agent: Agent }) {
 export default function AgentsPage() {
   const router = useRouter()
   const notebook = useNotebook()
-  const { agent: id } = useLocalSearchParams<{ agent?: Agent }>()
-  const agent = typeof id === "string" && Object.hasOwn(agents, id) ? id : undefined
-  const [selection, setSelection] = useState<{ agent?: Agent; tab: WorkspaceTab }>({ tab: "Conversa" })
+  const { agent: id } = useLocalSearchParams<{ agent?: ChatAgent }>()
+  const agent = typeof id === "string" && Object.hasOwn(chatAgents, id) ? id : undefined
+  const [selection, setSelection] = useState<{ agent?: ChatAgent; tab: WorkspaceTab }>({ tab: "Conversa" })
   const [studySession, setStudySession] = useState<FocusSession>()
-  const [drafts, setDrafts] = useState<Partial<Record<Agent, string>>>({})
+  const [drafts, setDrafts] = useState<Partial<Record<ChatAgent, string>>>({})
   const [nutritionImport, setNutritionImport] = useState(false)
   const [workoutImport, setWorkoutImport] = useState(false)
   const tab = selection.agent === agent ? selection.tab : "Conversa"
@@ -412,7 +528,7 @@ export default function AgentsPage() {
     setSelection({ agent, tab: next })
   }, [agent])
 
-  function updateDraft(target: Agent, text: string) {
+  function updateDraft(target: ChatAgent, text: string) {
     setDrafts(current => ({ ...current, [target]: text }))
   }
 
@@ -438,12 +554,12 @@ export default function AgentsPage() {
   }, [agent, notebook.request])
   if (agent) {
     return (
-      <AgentWorkspace key={agent} agent={agent} tab={tab} changeTab={setTab} back={() => {
+      <AgentWorkspace key={agent} agent={agent} tab={tab} changeTab={setTab} conversationOnly={agent === "geral"} back={() => {
         setTab("Conversa")
         router.setParams({ agent: "" })
       }} screens={{
         Conversa: <Chat agent={agent} draft={drafts[agent] ?? ""} setDraft={text => updateDraft(agent, text)} changeTab={setTab} />,
-        Ferramentas: agent === "nutrition"
+        Ferramentas: agent === "geral" ? null : agent === "nutrition"
           ? <NutritionTools openChat={message => openChat(agent, message)} scanner={() => setTab("Scanner")}
               startImport={nutritionImport} acceptImport={() => setNutritionImport(false)} />
           : agent === "physical"
@@ -452,13 +568,13 @@ export default function AgentsPage() {
             : agent === "mental"
               ? <MentalTools openChat={message => openChat(agent, message)} />
               : <StudyTools session={studySession} setSession={setStudySession} openChat={message => openChat(agent, message)} />,
-        Notas: <Notebook agent={agent} />,
-        Scanner: <Scanner agent={agent} onUseReport={() => {
+        Notas: agent === "geral" ? null : <Notebook agent={agent} />,
+        Scanner: agent === "geral" ? null : <Scanner agent={agent} onUseReport={() => {
           if (agent === "nutrition") setNutritionImport(true)
           if (agent === "physical") setWorkoutImport(true)
           setTab("Ferramentas")
         }} />,
-        Ajustes: <Settings agent={agent} />,
+        Ajustes: agent === "geral" ? null : <Settings agent={agent} />,
       }} />
     )
   }

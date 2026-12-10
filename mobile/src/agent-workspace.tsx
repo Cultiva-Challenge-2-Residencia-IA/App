@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
-import { agents, type Agent } from "./backend"
+import { chatAgents, type ChatAgent } from "./backend"
 import { Icon, type IconName } from "./icons"
 import { AgentMonogram } from "./today-art"
 import { MotionIn, MotionPressable, useMotionReduced } from "./motion"
@@ -71,12 +71,13 @@ export function AgentMenu({ title, visible, close, actions }: {
   )
 }
 
-export function AgentWorkspace({ agent, tab, changeTab, back, screens }: {
-  agent: Agent
+export function AgentWorkspace({ agent, tab, changeTab, back, screens, conversationOnly = false }: {
+  agent: ChatAgent
   tab: WorkspaceTab
   changeTab: (tab: WorkspaceTab) => void
   back: () => void
   screens: Record<WorkspaceTab, ReactNode>
+  conversationOnly?: boolean
 }) {
   const colors = usePalette()
   const reduced = useMotionReduced()
@@ -136,9 +137,9 @@ export function AgentWorkspace({ agent, tab, changeTab, back, screens }: {
             <View style={styles.back}><Icon name="arrow" color={colors.ink} size={24} /></View>
           </MotionPressable>
           <View style={styles.identity}>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>{agents[agent].title}</Text>
+            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>{chatAgents[agent].title}</Text>
             {!keyboardOpen && (
-              <Text style={[styles.subtitle, { color: colors.muted }]} numberOfLines={1}>{agents[agent].description}</Text>
+              <Text style={[styles.subtitle, { color: colors.muted }]} numberOfLines={1}>{chatAgents[agent].description}</Text>
             )}
           </View>
           {!keyboardOpen && (
@@ -146,15 +147,15 @@ export function AgentWorkspace({ agent, tab, changeTab, back, screens }: {
               <AgentMonogram agent={agent} ink={tones.onAction} />
             </View>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Menu do agente" accessibilityState={{ expanded: settings }}
+          {!conversationOnly && <Pressable accessibilityRole="button" accessibilityLabel="Menu do agente" accessibilityState={{ expanded: settings }}
             onPress={() => {
               Keyboard.dismiss()
               setSettings(true)
             }} style={({ pressed }) => [styles.iconButton, { backgroundColor: pressed ? colors.surface : "transparent" }]}>
             <Icon name="settings" size={22} color={colors.ink} />
-          </Pressable>
+          </Pressable>}
         </MotionIn>
-        <View style={styles.ribbon} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+        {!conversationOnly && <View style={styles.ribbon} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
             {workspaceTabs.map(item => {
               const active = tab === item.label
               const color = active ? colors.accent : colors.muted
@@ -174,7 +175,7 @@ export function AgentWorkspace({ agent, tab, changeTab, back, screens }: {
             style={[styles.indicatorTrack, { width: tabWidth, transform: [{ translateX: offset }] }]}>
             <View style={[styles.indicator, { backgroundColor: colors.accent }]} />
           </Animated.View>}
-        </View>
+        </View>}
         <View style={styles.screen} {...swipe.panHandlers}>
           {workspaceScreens.map(screen => {
             const active = screen === tab
@@ -188,8 +189,8 @@ export function AgentWorkspace({ agent, tab, changeTab, back, screens }: {
             </View>
           })}
         </View>
-        <AgentMenu title="Menu do agente" visible={settings} close={() => setSettings(false)}
-          actions={[{ label: "Ajustes do agente", icon: "settings", run: () => changeTab("Ajustes") }]} />
+        {!conversationOnly && <AgentMenu title="Menu do agente" visible={settings} close={() => setSettings(false)}
+          actions={[{ label: "Ajustes do agente", icon: "settings", run: () => changeTab("Ajustes") }]} />}
       </SafeAreaView>
     </KeyboardAvoidingView>
   )
