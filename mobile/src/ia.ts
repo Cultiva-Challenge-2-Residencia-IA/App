@@ -25,6 +25,7 @@ export async function chamarIA<T>(
   if (error || !token) throw new Error("Sua sessão expirou. Entre novamente para usar a IA.")
   return requisitar<T>({
     baseUrl, token, caminho, corpo, metodo: opcoes?.metodo, timeoutMs: opcoes?.timeoutMs ?? timeouts.chat,
+    connectionClose: Platform.OS !== "web",
     fetcher: corpo instanceof FormData ? fetchPorXhr : undefined,
   })
 }
