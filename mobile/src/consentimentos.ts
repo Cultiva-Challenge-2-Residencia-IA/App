@@ -1,4 +1,5 @@
 import type { PerfilOnboardingIA } from "./ia-core"
+import type { ObjetivoCultiva } from "./onboarding-etapas"
 
 export const VERSAO_TERMO_IA = "2026-12-08"
 
@@ -19,6 +20,8 @@ export type RegistroConsentimento = {
 export type ConsentimentosIA = Record<ChaveConsentimento, RegistroConsentimento>
 
 export type PerfilOnboardingLocal = {
+  /** Áreas escolhidas na Etapa 1 do onboarding. Fica só no App, não vai para a API. */
+  objetivos?: ObjetivoCultiva[]
   objetivo_alimentar?: string
   padrao_alimentar?: string
   jejum_horarios?: string

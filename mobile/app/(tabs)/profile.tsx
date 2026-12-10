@@ -11,7 +11,7 @@ import { ReminderSettings } from "../../src/reminder-settings"
 import { clearReminders } from "../../src/reminders"
 import { apagarHistoricoDaIA, definirConsentimentoMemoria, salvarPerfilIA } from "../../src/ia"
 import { atualizarConsentimento, lerConsentimentos, perfilParaApi, VERSAO_TERMO_IA, type ChaveConsentimento, type PerfilOnboardingLocal } from "../../src/consentimentos"
-import { OnboardingPerfilForm, ROTULOS_CONSENTIMENTO } from "../../src/onboarding-perfil"
+import { OnboardingModal, ROTULOS_CONSENTIMENTO } from "../../src/onboarding-perfil"
 import { AccountPanel, ProfileSection, ProfileSheet, SettingsRow, SettingsToggle, ThemePreviews, type ThemeName } from "../../src/profile-view"
 import { Button, Copy, Field, Page, Row, Status, themes, useAction } from "../../src/ui"
 
@@ -273,7 +273,10 @@ export default function Profile() {
           fail((await client().auth.signOut()).error)
         })} />
 
-      {panel && (
+      {panel === "onboarding" && (
+        <OnboardingModal modo="editar" onFechar={() => setPanel(undefined)} onSalvo={msg => setNotice(msg)} />
+      )}
+      {panel && panel !== "onboarding" && (
         <ProfileSheet title={headings[panel]} close={() => { if (!action.busy) setPanel(undefined) }}>
           {panel === "account" && (
             <>
@@ -320,9 +323,6 @@ export default function Profile() {
                 )}
               </Row>
             </>
-          )}
-          {panel === "onboarding" && (
-            <OnboardingPerfilForm onFechar={() => setPanel(undefined)} onSalvo={msg => setNotice(msg)} />
           )}
           {panel === "privacy" && (
             <>
