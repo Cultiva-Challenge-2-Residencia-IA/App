@@ -52,8 +52,8 @@
       "shortName": "Cultiva",
       "description": "Assistente de saúde e rotina do projeto Cultiva.",
       "lang": "pt-BR",
-      "themeColor": "#171b18",
-      "backgroundColor": "#171b18",
+      "themeColor": "#f1eee5",
+      "backgroundColor": "#f1eee5",
       "display": "standalone",
       "orientation": "portrait"
     }

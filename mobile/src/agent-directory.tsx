@@ -6,7 +6,7 @@ import { Icon } from "./icons"
 import { AgentMonogram } from "./today-art"
 import { CultivaBrand, Page, tones, usePalette } from "./ui"
 
-const order: ChatAgent[] = ["geral", "nutrition", "physical", "mental", "study"]
+const order: ChatAgent[] = ["study", "nutrition", "physical", "mental", "geral"]
 
 function Orbit({ ink, line }: { ink: string; line: string }) {
   return (
@@ -63,15 +63,18 @@ export function AgentDirectory({ openAgent, openProfile }: {
     }>
       <View style={styles.grid}>
         {order.map((agent, index) => {
-          const dark = index === 1 || index === 2
+          const featured = agent === "geral"
+          const dark = featured || index === 1 || index === 2
           const ink = dark ? tones.onCanvas : color.ink
           return (
             <MotionPressable key={agent} accessibilityRole="button"             accessibilityLabel={`Abrir ${chatAgents[agent].title}`}
               accessibilityHint={chatAgents[agent].description} onPress={() => openAgent(agent)}
               style={[
                 styles.tile,
-                { flexBasis: columns ? "47%" : "100%", backgroundColor: dark ? color.hero : color.surface,
-                  borderColor: dark ? color.hero : color.line },
+                featured && styles.featuredTile,
+                { flexBasis: columns && !featured ? "47%" : "100%",
+                  backgroundColor: dark ? color.hero : color.surface,
+                  borderColor: featured ? color.lime : dark ? color.hero : color.line },
               ]}>
               {!dark && <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={styles.curves}>
                 <Svg width={62} height={58} viewBox="0 0 62 58" accessible={false}>
@@ -80,13 +83,14 @@ export function AgentDirectory({ openAgent, openProfile }: {
                 </Svg>
               </View>}
               <View style={styles.cardTop}>
-                <View style={styles.glyph} importantForAccessibility="no-hide-descendants">
+                <View style={[styles.glyph, featured && styles.featuredGlyph]} importantForAccessibility="no-hide-descendants">
                   <AgentMonogram agent={agent} ink={dark ? color.lime : color.ink} />
                 </View>
-                <View style={styles.arrow}><Icon name="arrow" color={ink} size={21} /></View>
+                <View style={styles.arrow}><Icon name="arrow" color={ink} size={featured ? 25 : 21} /></View>
               </View>
-              <Text style={[styles.cardTitle, { color: ink }]}>{chatAgents[agent].title}</Text>
-              <Text style={[styles.description, { color: ink }]}>
+              {featured && <Text style={[styles.featureLabel, { color: color.lime }]}>INTEGRA TODAS AS ÁREAS</Text>}
+              <Text style={[styles.cardTitle, featured && styles.featuredTitle, { color: ink }]}>{chatAgents[agent].title}</Text>
+              <Text style={[styles.description, featured && styles.featuredDescription, { color: ink }]}>
                 {chatAgents[agent].description}{agent !== "geral" && chatInDevelopment.includes(agent) ? " (chat em desenvolvimento)" : ""}
               </Text>
             </MotionPressable>
@@ -118,12 +122,17 @@ const styles = StyleSheet.create({
   shortDeck: { maxWidth: "62%" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: { flexGrow: 1, minHeight: 153, borderRadius: 15, borderWidth: 1, padding: 11, gap: 5, overflow: "hidden" },
+  featuredTile: { minHeight: 196, padding: 15, gap: 8, borderWidth: 2 },
   cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
   glyph: { width: 84, maxWidth: "74%", height: 56, justifyContent: "center", alignItems: "flex-start" },
+  featuredGlyph: { width: 100, height: 68 },
   arrow: { transform: [{ rotate: "-45deg" }] },
   curves: { position: "absolute", bottom: 0, right: 0, opacity: 0.74 },
+  featureLabel: { fontSize: 11, fontWeight: "900", letterSpacing: 1.1 },
   cardTitle: { fontSize: 20, fontWeight: "900", letterSpacing: -0.6 },
+  featuredTitle: { fontSize: 25, letterSpacing: -0.8 },
   description: { fontSize: 14, lineHeight: 19 },
+  featuredDescription: { fontSize: 15, lineHeight: 21, maxWidth: "90%" },
   integration: { flexDirection: "row", alignItems: "center", gap: 8, borderLeftWidth: 4, paddingLeft: 11 },
   integrationCopy: { flex: 1, gap: 4 },
   integrationTitle: { fontSize: 22, fontWeight: "900", letterSpacing: -0.65 },
