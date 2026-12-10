@@ -74,7 +74,22 @@ O `assembleRelease` local assina com a chave de debug do template, o que serve p
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
 
-Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. Enquanto a pessoa autorizou o Groq nesta sessão e o chat está aberto, o app consulta `GET /chat/status`; informa quando as respostas estão sendo processadas pelo Groq e avisa quando a IA local retorna. Falhas nessa consulta não interrompem o chat. O contexto diário e o tom só são enviados para as áreas com consentimento ativo no Perfil; tarefas de Estudos e matérias também respeitam esse consentimento. Quando a API retornar ações estruturadas, o app só grava tarefas, água ou refeições após confirmação explícita; é possível editar ou ignorar a proposta. O Chat geral não tem Scanner nem Ferramentas.
+Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. Enquanto a pessoa autoriza o Groq na sessão e o chat está aberto, o app consulta `GET /chat/status` e avisa qual serviço responde. Falhas nessa consulta não interrompem o chat. O contexto diário respeita o consentimento de cada área. O Chat geral tem apenas a conversa.
+
+#### Ações propostas no chat
+
+O app grava alterações de tarefas, água e refeições após uma confirmação explícita. A exclusão pede confirmação reforçada, mesmo no botão **Confirmar todas**. Cada gravação oferece **Desfazer** por 10 segundos. Consultas são respondidas em texto. O banco precisa da migração `202612100003_chat_action_decisions.sql` antes de distribuir o app.
+
+A integração com o backend #215 parte do campo `acoes` existente. O app acrescenta listas de objetos `{id, texto, data}` ao contexto, com até 20 objetos por lista, 200 caracteres por texto e data em `YYYY-MM-DD`. Os campos novos são `nutricao.registros_itens`, `nutricao.agua_itens`, `nutricao.agua_hoje` (total em texto), `estudos.materias_itens` e `tarefas_itens` nos blocos de nutrição, treino e estudos. As listas de texto existentes preservam a compatibilidade com a API atual.
+
+#### Tipos e argumentos aceitos
+
+- `tarefa.editar` com `id` e pelo menos um de `label`, `due_date`, `due_time` (pode ser `null`) ou `category`.
+- `tarefa.concluir`, `tarefa.remover`, `agua.remover` e `refeicao.remover` com `id`.
+- `agua.ajustar` com `id` e `amount` em copos de 250 ml.
+- `refeicao.atualizar` com `id` e `status` entre `completed`, `partial`, `substituted` e `skipped`.
+
+O contrato proposto para o feedback é `POST /feedback/chat-action`, autenticado com a sessão do app. Quando a resposta da API incluir um `resposta_id` associado ao trace, o app envia `{resposta_id, indice, tipo, decisao}` por ação decidida. O índice começa em zero na lista original, e a decisão é `aceitou`, `editou` ou `ignorou`. A API deve tratar `(resposta_id, indice)` como chave idempotente, pois o app tenta reenviar decisões ainda pendentes ao reabrir o chat.
 
 ```powershell
 npm run typecheck

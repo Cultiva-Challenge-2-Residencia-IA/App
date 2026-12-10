@@ -9,6 +9,8 @@ const nomesDasAreas: Record<string, string> = {
 export type RespostaChatApp = {
   texto: string
   citacoes?: string[]
+  acoes?: unknown
+  resposta_id?: unknown
   areas?: unknown
   modo_sincronizacao?: unknown
   redirecionamento?: unknown
