@@ -38,7 +38,7 @@ export type PedidoIA = {
   token: string
   caminho: string
   corpo?: FormData | object
-  metodo?: "POST" | "PUT" | "DELETE"
+  metodo?: "GET" | "POST" | "PUT" | "DELETE"
   timeoutMs: number
   connectionClose?: boolean
   fetcher?: typeof fetch
@@ -73,7 +73,7 @@ export async function requisitar<T>(pedido: PedidoIA): Promise<T> {
   const prazo = setTimeout(() => controle.abort(), pedido.timeoutMs)
   const metodo = pedido.metodo ?? "POST"
   const formulario = typeof FormData !== "undefined" && pedido.corpo instanceof FormData
-  const semCorpo = metodo === "DELETE" || pedido.corpo === undefined
+  const semCorpo = metodo === "GET" || metodo === "DELETE" || pedido.corpo === undefined
   try {
     const resposta = await enviar(pedido.baseUrl.replace(/\/+$/, "") + pedido.caminho, {
       method: metodo,
@@ -163,6 +163,17 @@ export function reiniciarConsentimento() {
   consentidoPara = undefined
 }
 
+export function consentiuGroqNaSessao(usuario: string | undefined) {
+  return !!usuario && consentidoPara === usuario
+}
+
+export type AvisoStatusIa = "groq" | "local-retornou" | undefined
+
+export function avisoStatusIa(iaLocal: boolean, statusAnterior: boolean | undefined): AvisoStatusIa {
+  if (!iaLocal) return "groq"
+  return statusAnterior === false ? "local-retornou" : undefined
+}
+
 export type ContextoDaIa = "chat" | "documento"
 
 export const mensagemLimiteExterno = "O limite de uso do Groq foi atingido agora. Tente de novo em alguns segundos."
@@ -185,6 +196,7 @@ export async function comConsentimentoDaSessao<T>(
   usuario: string | undefined,
   perguntar: () => Promise<boolean>,
   contexto: ContextoDaIa = "chat",
+  aoConsentir?: () => void,
 ): Promise<T> {
   const consentido = !!usuario && consentidoPara === usuario
   try {
@@ -194,6 +206,7 @@ export async function comConsentimentoDaSessao<T>(
     if (erro.limiteExterno) throw new IaErro(mensagemLimiteExterno, 503)
     if (!consentido && erro.externoDisponivel && (await perguntar())) {
       consentidoPara = usuario
+      aoConsentir?.()
       return pedido(true)
     }
     throw new IaErro(mensagemSemIa(!consentido && erro.externoDisponivel, contexto), 503)

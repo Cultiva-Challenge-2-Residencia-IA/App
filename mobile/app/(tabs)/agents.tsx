@@ -41,6 +41,8 @@ import { lerConsentimentos } from "../../src/consentimentos"
 import { readPlan } from "../../src/nutrition-data"
 import { setTaskReminder } from "../../src/reminders"
 import { textoDaResposta } from "../../src/chat-response"
+import { avisoStatusIa, consentiuGroqNaSessao, type AvisoStatusIa } from "../../src/ia-core"
+import { useAccount } from "../../src/session"
 import {
   Button,
   Card,
@@ -57,11 +59,12 @@ const chatPath: Partial<Record<ChatAgent, string>> = {
   geral: "geral",
 }
 
-function Chat({ agent, draft, setDraft, changeTab }: {
+function Chat({ agent, draft, setDraft, changeTab, active }: {
   agent: ChatAgent
   draft: string
   setDraft: (draft: string) => void
   changeTab: (tab: WorkspaceTab) => void
+  active: boolean
 }) {
   const router = useRouter()
   const [messages, setMessages] = useState<Message[]>()
@@ -69,6 +72,10 @@ function Chat({ agent, draft, setDraft, changeTab }: {
   const action = useAction()
   const notebook = useNotebook()
   const { values } = usePreferences()
+  const user = useAccount()
+  const [groqConsent, setGroqConsent] = useState(() => consentiuGroqNaSessao(user.id))
+  const [iaNotice, setIaNotice] = useState<AvisoStatusIa>()
+  const lastIaStatus = useRef<boolean | undefined>(undefined)
   async function load() {
     const messages = await rows<Message>("messages", { column: "agent", value: agent })
     setMessages(messages.reverse().map(message => ({
@@ -81,6 +88,36 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       void action.run(load)
     }, [agent]),
   )
+  useFocusEffect(useCallback(() => {
+    if (!active || !groqConsent || !chatPath[agent]) {
+      if (!groqConsent) setIaNotice(undefined)
+      return
+    }
+
+    let polling = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = async () => {
+      try {
+        const status = await chamarIA<{ ia_local: boolean }>("/chat/status", undefined, {
+          metodo: "GET",
+          timeoutMs: 8_000,
+        })
+        if (typeof status?.ia_local !== "boolean") throw new Error("Status inválido da IA.")
+        if (!polling) return
+        const previous = lastIaStatus.current
+        lastIaStatus.current = status.ia_local
+        setIaNotice(avisoStatusIa(status.ia_local, previous))
+      } catch {
+        // A consulta de status é auxiliar e não deve interromper o chat.
+      }
+      if (polling) timer = setTimeout(() => void check(), 45_000)
+    }
+    void check()
+    return () => {
+      polling = false
+      if (timer) clearTimeout(timer)
+    }
+  }, [active, agent, groqConsent]))
 
   async function reply(id: string) {
     const database = client()
@@ -113,19 +150,31 @@ function Chat({ agent, draft, setDraft, changeTab }: {
     })
     const path = chatPath[agent]
     if (!path) throw new Error("Este chat ainda está em desenvolvimento.")
-    const data = await comConsentimento(permitirExterno => chamarIA<{
+    let data: {
       texto: string
       citacoes?: string[]
       acoes?: unknown
       areas?: unknown
       modo_sincronizacao?: unknown
       redirecionamento?: unknown
-    }>(
-      "/chat/" + path,
-      { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno,
-        compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}) },
-      { timeoutMs: timeouts.chat },
-    ), "chat")
+    }
+    try {
+      data = await comConsentimento(permitirExterno => chamarIA<{
+        texto: string
+        citacoes?: string[]
+        acoes?: unknown
+        areas?: unknown
+        modo_sincronizacao?: unknown
+        redirecionamento?: unknown
+      }>(
+        "/chat/" + path,
+        { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno,
+          compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}) },
+        { timeoutMs: timeouts.chat },
+      ), "chat", () => setGroqConsent(true))
+    } finally {
+      if (consentiuGroqNaSessao(sessao.user.id)) setGroqConsent(true)
+    }
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
     const acoes = parseChatActions(data.acoes)
     const { error: saveError } = await database.from("messages").upsert({
@@ -284,6 +333,7 @@ function Chat({ agent, draft, setDraft, changeTab }: {
       changeDraft={setDraft}
       busy={action.busy}
       unavailable={agent !== "geral" && chatInDevelopment.includes(agent)}
+      statusNotice={iaNotice}
       error={action.error}
       send={send}
       retry={() => { if (last?.role === "user") void action.run(() => reply(last.id)) }}
@@ -558,7 +608,7 @@ export default function AgentsPage() {
         setTab("Conversa")
         router.setParams({ agent: "" })
       }} screens={{
-        Conversa: <Chat agent={agent} draft={drafts[agent] ?? ""} setDraft={text => updateDraft(agent, text)} changeTab={setTab} />,
+        Conversa: <Chat agent={agent} draft={drafts[agent] ?? ""} setDraft={text => updateDraft(agent, text)} changeTab={setTab} active={tab === "Conversa"} />,
         Ferramentas: agent === "geral" ? null : agent === "nutrition"
           ? <NutritionTools openChat={message => openChat(agent, message)} scanner={() => setTab("Scanner")}
               startImport={nutritionImport} acceptImport={() => setNutritionImport(false)} />

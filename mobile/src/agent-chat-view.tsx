@@ -12,7 +12,7 @@ import { AgentMonogram } from "./today-art"
 import { Button, Status, tones, usePalette } from "./ui"
 import { ChatMarkdown } from "./chat-markdown"
 import { ChatSources } from "./chat-sources"
-import { separarFontes } from "./ia-core"
+import { separarFontes, type AvisoStatusIa } from "./ia-core"
 
 type Suggestion = { label: string; icon: IconName; prompt: string }
 const prompts: Record<ChatAgent, Suggestion[]> = {
@@ -79,7 +79,7 @@ function ChatGrid() {
   )
 }
 
-export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onAction, unavailable }: {
+export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onAction, unavailable, statusNotice }: {
   saveNote: (message: Message, text: string) => void
   agent: ChatAgent
   messages?: Message[]
@@ -93,6 +93,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   onAction: (messageId: string, index: number, action: ChatAction) => void
   actions: MenuAction[]
   unavailable?: boolean
+  statusNotice?: AvisoStatusIa
 }) {
   const colors = usePalette()
   const user = useAccount()
@@ -109,6 +110,11 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   const last = messages?.at(-1)
   const editing = draft.trim().length > 0
   const canSend = !busy && editing && !unavailable
+  const noticeText = statusNotice === "groq"
+    ? "A IA local está fora do ar. As respostas desta sessão estão sendo processadas pelo Groq, um provedor externo."
+    : statusNotice === "local-retornou"
+      ? "A IA local voltou. As próximas respostas podem usar o serviço local."
+      : undefined
 
   function submit() {
     if (!canSend) return
@@ -127,6 +133,11 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
     <View style={styles.chat}>
       <View style={[styles.conversation, { backgroundColor: messages?.length ? colors.paper : colors.hero }]}>
         {!messages?.length && <ChatGrid />}
+        {!!noticeText && (
+          <View accessibilityLiveRegion="polite" style={[styles.statusNotice, { backgroundColor: colors.surface, borderColor: colors.lime }]}>
+            <Text style={[styles.statusNoticeText, { color: colors.ink }]}>{noticeText}</Text>
+          </View>
+        )}
         <FlatList
           ref={history}
           style={styles.history}
@@ -302,6 +313,8 @@ const styles = StyleSheet.create({
   suggestion: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, minHeight: 44, borderWidth: 1, borderRadius: 20 },
   suggestionLabel: { color: tones.onCanvas, fontSize: 13, fontWeight: "600", flexShrink: 1 },
   footer: { gap: 8 },
+  statusNotice: { marginHorizontal: 10, marginTop: 10, padding: 10, borderWidth: 1, borderRadius: 10 },
+  statusNoticeText: { fontSize: 13, lineHeight: 18, fontWeight: "600" },
   loading: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   loadingText: { color: tones.onCanvas, fontSize: 13 },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 6 },

@@ -17,7 +17,7 @@ export const timeouts = { chat: 120_000, plano: 120_000, transcricao: 60_000, ro
 export async function chamarIA<T>(
   caminho: string,
   corpo?: FormData | object,
-  opcoes?: { timeoutMs?: number; metodo?: "POST" | "PUT" | "DELETE" },
+  opcoes?: { timeoutMs?: number; metodo?: "GET" | "POST" | "PUT" | "DELETE" },
 ) {
   if (!baseUrl) throw new Error("Configure EXPO_PUBLIC_CULTIVA_API_URL com o endereço da API de IA.")
   const { data, error } = await client().auth.getSession()
@@ -71,9 +71,10 @@ function pedirConsentimento() {
 export async function comConsentimento<T>(
   pedido: (permitirExterno: boolean) => Promise<T>,
   contexto: ContextoDaIa = "chat",
+  aoConsentir?: () => void,
 ): Promise<T> {
   const usuario = (await client().auth.getSession()).data.session?.user.id
-  return comConsentimentoDaSessao(pedido, usuario, pedirConsentimento, contexto)
+  return comConsentimentoDaSessao(pedido, usuario, pedirConsentimento, contexto, aoConsentir)
 }
 
 export { apagarCopia, copiaLocal } from "./arquivos"

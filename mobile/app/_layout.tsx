@@ -8,6 +8,7 @@ import { SessionContext } from "../src/session"
 import { MotionPreference } from "../src/motion"
 import { useReducedMotion } from "../src/today-motion"
 import { instalarAlertaWeb } from "../src/alerta-web"
+import { AppUpdate } from "../src/app-update"
 
 instalarAlertaWeb()
 
@@ -53,12 +54,15 @@ export default function Root() {
   return (
     <MotionPreference.Provider value={reducedMotion}>
       <SessionContext.Provider value={session}>
-      <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? "none" : "fade" }}>
-        <Stack.Screen name="index" />
-        <Stack.Protected guard={!!session}>
-          <Stack.Screen name="(tabs)" />
-        </Stack.Protected>
-      </Stack>
+      <>
+        <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? "none" : "fade" }}>
+          <Stack.Screen name="index" />
+          <Stack.Protected guard={!!session}>
+            <Stack.Screen name="(tabs)" />
+          </Stack.Protected>
+        </Stack>
+        <AppUpdate />
+      </>
       </SessionContext.Provider>
     </MotionPreference.Provider>
   )

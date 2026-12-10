@@ -29,6 +29,7 @@ npm run build:web   # gera dist/ (site estático)
 Diferenças em relação ao app Android:
 
 - os lembretes não funcionam (não há notificação local no navegador) e a tela avisa;
+- a verificação de APK e o aviso de atualização existem só no Android;
 - a sessão fica no `localStorage` do navegador (`src/armazenamento.web.ts`), e o Safari pode apagá-la depois de cerca de 7 dias sem uso, o que obriga a entrar de novo;
 - arquivos exportados (registros em CSV, anexos) são baixados em vez de abrir o compartilhamento do sistema (`src/arquivos.web.ts`);
 - confirmações e campos de data e hora usam os componentes do navegador (`src/alerta-web.ts`, `src/date-time-field.web.tsx`);
@@ -65,7 +66,7 @@ O `assembleRelease` local assina com a chave de debug do template, o que serve p
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
 
-Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. O contexto diário e o tom só são enviados para as áreas com consentimento ativo no Perfil; tarefas de Estudos e matérias também respeitam esse consentimento. Quando a API retornar ações estruturadas, o app só grava tarefas, água ou refeições após confirmação explícita; é possível editar ou ignorar a proposta. O Chat geral não tem Scanner nem Ferramentas.
+Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. Enquanto a pessoa autorizou o Groq nesta sessão e o chat está aberto, o app consulta `GET /chat/status`; informa quando as respostas estão sendo processadas pelo Groq e avisa quando a IA local retorna. Falhas nessa consulta não interrompem o chat. O contexto diário e o tom só são enviados para as áreas com consentimento ativo no Perfil; tarefas de Estudos e matérias também respeitam esse consentimento. Quando a API retornar ações estruturadas, o app só grava tarefas, água ou refeições após confirmação explícita; é possível editar ou ignorar a proposta. O Chat geral não tem Scanner nem Ferramentas.
 
 ```powershell
 npm run typecheck
@@ -97,6 +98,8 @@ Todo PR de release (`develop` para `main`) entrega **os dois canais juntos**: o 
 - a web é publicada no Cloudflare Pages pelo `.github/workflows/release-web.yml` a cada merge na `main` que altere `mobile/`.
 
 Exceção estrita é só quando a mudança não pode chegar a um dos canais (o primeiro release da PWA, que não mexeu em código nativo e por isso não gerou APK novo, ou uma correção que só existe em um canal). Dizer qual canal fica de fora e por quê é obrigatório no PR. Pressa ou o tempo do build do APK não são exceção.
+
+No Android, o app consulta o release mais recente do GitHub ao abrir e ao voltar para primeiro plano. Se houver APK mais novo, oferece Atualizar ou Depois (adiamento de 24 horas) e envia uma notificação local uma vez por versão, se notificações estiverem permitidas. A PWA não faz essa checagem; ela recebe atualizações pelo deploy do Cloudflare Pages.
 
 **Para lançar uma versão (Android e iPhone):**
 

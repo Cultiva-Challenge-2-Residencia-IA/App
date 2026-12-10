@@ -1,14 +1,6 @@
 import { Platform } from "react-native"
 import * as Notifications from "expo-notifications"
-
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-})
+import "./notification-handler"
 
 type Reminder = "checkin" | "study"
 const settings = {

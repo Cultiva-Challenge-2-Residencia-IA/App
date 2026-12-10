@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { comConsentimentoDaSessao, comFontes, mensagemSemIa, reiniciarConsentimento, conversaId, separarFontes, erroDaResposta, formatarRotulo, IaErro, IaLocalIndisponivel, MemoriaNaoConsentida, requisitar } from "./ia-core"
+import { avisoStatusIa, consentiuGroqNaSessao, comConsentimentoDaSessao, comFontes, mensagemSemIa, reiniciarConsentimento, conversaId, separarFontes, erroDaResposta, formatarRotulo, IaErro, IaLocalIndisponivel, MemoriaNaoConsentida, requisitar } from "./ia-core"
 
 const resposta = (status: number, corpo: unknown) =>
   ({ ok: status < 400, status, json: async () => corpo }) as Response
@@ -24,6 +24,22 @@ describe("requisitar", () => {
     expect(dados.apagadas).toBe(2)
     const [, init] = fetcher.mock.calls[0]
     expect(init.method).toBe("DELETE")
+    expect(init.body).toBeUndefined()
+    expect(init.headers["Content-Type"]).toBeUndefined()
+  })
+
+  it("GET envia o token sem corpo nem Content-Type", async () => {
+    const fetcher = vi.fn().mockResolvedValue(resposta(200, { ia_local: false }))
+    const dados = await requisitar<{ ia_local: boolean }>({
+      ...pedido(fetcher),
+      caminho: "/chat/status",
+      corpo: undefined,
+      metodo: "GET",
+    })
+    expect(dados).toEqual({ ia_local: false })
+    const [, init] = fetcher.mock.calls[0]
+    expect(init.method).toBe("GET")
+    expect(init.headers.Authorization).toBe("Bearer t")
     expect(init.body).toBeUndefined()
     expect(init.headers["Content-Type"]).toBeUndefined()
   })
@@ -137,12 +153,16 @@ describe("consentimento da sessão", () => {
   it("pergunta uma vez por sessão e depois já envia permitir_externo=true", async () => {
     reiniciarConsentimento()
     const perguntar = vi.fn().mockResolvedValue(true)
+    const aoConsentir = vi.fn()
     const pedido = vi.fn(async (externo: boolean) => {
       if (!externo) throw indisponivel(true)
+      expect(aoConsentir).toHaveBeenCalledOnce()
       return "ok"
     })
-    expect(await comConsentimentoDaSessao(pedido, "u1", perguntar)).toBe("ok")
+    expect(await comConsentimentoDaSessao(pedido, "u1", perguntar, "chat", aoConsentir)).toBe("ok")
     expect(perguntar).toHaveBeenCalledTimes(1)
+    expect(consentiuGroqNaSessao("u1")).toBe(true)
+    expect(consentiuGroqNaSessao("u2")).toBe(false)
     expect(pedido.mock.calls.map((chamada: unknown[]) => chamada[0])).toEqual([false, true])
     const seguinte = vi.fn().mockResolvedValue("de novo")
     expect(await comConsentimentoDaSessao(seguinte, "u1", perguntar)).toBe("de novo")
@@ -157,6 +177,16 @@ describe("consentimento da sessão", () => {
     expect(erro).toBeInstanceOf(IaErro)
     expect(erro.message).toContain("não autorizou o envio ao Groq")
     expect(erro.message).toContain("autorize quando for pedido")
+  })
+
+  describe("aviso de disponibilidade da IA", () => {
+    it("identifica quando o Groq está em uso e quando a IA local retorna", () => {
+      expect(avisoStatusIa(false, undefined)).toBe("groq")
+      expect(avisoStatusIa(false, true)).toBe("groq")
+      expect(avisoStatusIa(true, false)).toBe("local-retornou")
+      expect(avisoStatusIa(true, true)).toBeUndefined()
+      expect(avisoStatusIa(true, undefined)).toBeUndefined()
+    })
   })
 
   it("sem reserva externa não pergunta e avisa que a IA está indisponível", async () => {
