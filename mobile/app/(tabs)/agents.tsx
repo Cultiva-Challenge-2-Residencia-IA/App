@@ -328,6 +328,7 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
   return (
     <AgentChatView
       agent={agent}
+      active={active}
       messages={messages}
       draft={draft}
       changeDraft={setDraft}

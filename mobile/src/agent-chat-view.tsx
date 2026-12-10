@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from "react"
+import { useEffect, useRef, useState, type ComponentRef } from "react"
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native"
 import { MotionPressable } from "./motion"
 import Svg, { Defs, Path, Pattern, Rect } from "./svg"
@@ -79,7 +79,7 @@ function ChatGrid() {
   )
 }
 
-export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onAction, unavailable, statusNotice }: {
+export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onAction, unavailable, statusNotice, active }: {
   saveNote: (message: Message, text: string) => void
   agent: ChatAgent
   messages?: Message[]
@@ -94,6 +94,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   actions: MenuAction[]
   unavailable?: boolean
   statusNotice?: AvisoStatusIa
+  active: boolean
 }) {
   const colors = usePalette()
   const user = useAccount()
@@ -104,6 +105,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const history = useRef<FlatList<Message>>(null)
   const pinned = useRef(true)
+  const initialScrollPending = useRef(true)
   const firstName = typeof user.user_metadata.name === "string"
     ? user.user_metadata.name.trim().split(/\s+/)[0]
     : ""
@@ -127,10 +129,23 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   }
 
   function keepEndVisible() {
-    if (pinned.current && messages?.length) requestAnimationFrame(() => {
-      if (pinned.current) history.current?.scrollToEnd({ animated: false })
-    })
+    if ((initialScrollPending.current || pinned.current) && messages?.length) {
+      requestAnimationFrame(() => {
+        if (!initialScrollPending.current && !pinned.current) return
+        history.current?.scrollToEnd({ animated: false })
+        initialScrollPending.current = false
+        pinned.current = true
+      })
+    }
   }
+
+  useEffect(() => {
+    if (!active) {
+      initialScrollPending.current = true
+      return
+    }
+    if (messages?.length) keepEndVisible()
+  }, [active, messages?.length])
 
   return (
     <View style={styles.chat}>
