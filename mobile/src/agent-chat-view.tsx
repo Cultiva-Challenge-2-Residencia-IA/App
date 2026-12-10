@@ -110,6 +110,9 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   const last = messages?.at(-1)
   const editing = draft.trim().length > 0
   const canSend = !busy && editing && !unavailable
+  const conversationBackground = messages === undefined || messages.length > 0 ? colors.paper : colors.hero
+  const loadingColor = conversationBackground === colors.paper ? colors.ink : colors.lime
+  const loadingTextColor = conversationBackground === colors.paper ? colors.muted : tones.onCanvas
   const noticeText = statusNotice === "groq"
     ? "A IA local está fora do ar. As respostas desta sessão estão sendo processadas pelo Groq, um provedor externo."
     : statusNotice === "local-retornou"
@@ -131,8 +134,8 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
 
   return (
     <View style={styles.chat}>
-      <View style={[styles.conversation, { backgroundColor: messages?.length ? colors.paper : colors.hero }]}>
-        {!messages?.length && <ChatGrid />}
+      <View style={[styles.conversation, { backgroundColor: conversationBackground }]}>
+        {messages?.length === 0 && <ChatGrid />}
         {!!noticeText && (
           <View accessibilityLiveRegion="polite" style={[styles.statusNotice, { backgroundColor: colors.surface, borderColor: colors.lime }]}>
             <Text style={[styles.statusNoticeText, { color: colors.ink }]}>{noticeText}</Text>
@@ -224,8 +227,8 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
             <View style={styles.footer}>
               {busy && (
                 <View accessibilityLiveRegion="polite" style={styles.loading}>
-                  <ActivityIndicator color={messages?.length ? colors.ink : colors.lime} />
-                  <Text style={[styles.loadingText, { color: messages?.length ? colors.muted : tones.onCanvas }]}>{messages ? "Aguardando resposta…" : "Carregando conversa…"}</Text>
+                  <ActivityIndicator color={loadingColor} />
+                  <Text style={[styles.loadingText, { color: loadingTextColor }]}>{messages ? "Aguardando resposta…" : "Carregando conversa…"}</Text>
                 </View>
               )}
               {!!error && <Status error={error} />}
