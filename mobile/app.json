@@ -40,7 +40,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#d7ed54"
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "icon": "./assets/icon.png",
     "web": {
