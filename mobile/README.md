@@ -17,6 +17,14 @@ npm start
 
 Abra o projeto no Expo Go compatível com SDK 58 ou numa development build. Após atualizar o SDK, encerre a sessão anterior do Metro e inicie com `npm start -- --clear` para gerar um novo QR code. Execute `npm run android` com um emulador Android configurado. No macOS com Xcode, execute `npm run ios` para o simulador iOS.
 
+## Conta e autenticação
+
+- Cadastro exige consentimento para armazenar registros e a declaração de que a pessoa tem 18 anos ou mais. A declaração é registrada como `age_confirmed_at` nos metadados da conta; o app não coleta data de nascimento.
+- Cadastro, recuperação e alteração de senha usam o mesmo mínimo atual de 6 caracteres. Configure o mínimo do Supabase Auth para coincidir com essa validação. O reenvio de confirmação e recuperação tem um intervalo de 60 segundos no app; o Supabase também pode aplicar limites próprios.
+- Em **Perfil > Editar**, a alteração de e-mail segue o estado retornado pelo Supabase: mostra o endereço pendente quando `new_email` existe ou informa se o e-mail já foi atualizado. A troca de senha solicita a senha atual, valida a confirmação da nova senha e tenta encerrar as outras sessões.
+- Ao abrir ou retomar o Perfil, o app tenta renovar a sessão. Uma falha é exibida para que a pessoa possa verificar a conexão e tentar novamente.
+- Excluir a conta primeiro apaga o histórico no servidor da IA. Se essa etapa falhar, a exclusão para antes de remover a foto ou apagar a conta no Supabase.
+
 ## Versão web (PWA)
 
 O mesmo app roda no navegador e é a forma de usá-lo no iPhone sem conta Apple Developer: o Safari abre o endereço publicado e "Compartilhar > Adicionar à Tela de Início" instala o ícone.
@@ -121,5 +129,5 @@ O workflow valida os secrets em segundos, antes de compilar: URLs `https://`, ch
 - A sessão persiste no SQLite do aparelho. Dados de rotina são sincronizados pelos endpoints do Supabase quando a aplicação está conectada.
 - O scanner tem duas opções: **Rótulo nutricional** (valores confirmados por duas leituras da foto, com fontes) e **Documento** (transcrição por OCR e visão do modelo local). O resultado vai para revisão e só é salvo depois da sua confirmação. Só JPEG e PNG.
 - A exportação CSV usa o filtro e o período selecionados em Registros. O arquivo temporário é apagado após compartilhar.
-- A exclusão apaga a conta e registros associados no Supabase. Retenção de backups e dados do provedor do chat é administrada nesses serviços.
+- A exclusão apaga a conta e registros associados no Supabase, a foto de perfil e, antes disso, solicita a remoção do histórico no servidor da IA. Retenção de backups e dados do provedor do chat é administrada nesses serviços.
 - A versão Vite guarda dados no IndexedDB da instalação original. A transferência automatizada desses dados ainda precisa ser implementada.
