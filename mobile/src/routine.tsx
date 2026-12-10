@@ -34,6 +34,8 @@ import { activityForDay, weekDates, type DayActivity } from "./today-metrics"
 import { hydrationOn, waterGoal } from "./hydration"
 import { activityDay } from "./local-date"
 import { FormScreen } from "./form-screen"
+import { AudioRegister } from "./audio-register"
+import { lerConsentimentos } from "./consentimentos"
 import { DateField, TimeField } from "./date-time-field"
 import { useLocalToday } from "./use-local-today"
 import { useReducedMotion } from "./today-motion"
@@ -346,6 +348,10 @@ export function Routine({ agenda = false }: { agenda?: boolean }) {
   const { draft: incoming, day: calendarDay } = useLocalSearchParams<{ draft?: string; day?: string }>()
   const colors = usePalette()
   const prefs = usePreferences()
+  const audioAllowed = lerConsentimentos(prefs.values).audio.aceito
+  const [audioOpen, setAudioOpen] = useState(false)
+  useFocusEffect(useCallback(() => () => setAudioOpen(false), []))
+  useEffect(() => { if (!audioAllowed) setAudioOpen(false) }, [audioAllowed])
   const reduced = useReducedMotion()
   const [day, setDay] = useState(localDay)
   const [week, setWeek] = useState(false)
@@ -456,6 +462,13 @@ export function Routine({ agenda = false }: { agenda?: boolean }) {
           newTask={() => { animateLayout(); setEditing("new") }}
         />
       )}
+      {!agenda && <>
+        <Row>
+          <Button label="Resumo semanal" icon="note" selected={false} onPress={() => router.navigate("/weekly-report")} />
+          {audioAllowed && <Button label="Registrar por áudio" icon="record" selected={false} onPress={() => setAudioOpen(true)} />}
+        </Row>
+        {audioAllowed && audioOpen && <AudioRegister close={() => setAudioOpen(false)} />}
+      </>}
       {agenda && (
         <>
           <AgendaCalendar day={day} days={weekDates(day)} week={week} tasks={tasks}

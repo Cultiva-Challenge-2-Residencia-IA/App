@@ -2,7 +2,7 @@ import type { CheckIn, Event, Task } from "./backend"
 import type { ConsentimentosIA } from "./consentimentos"
 import { latestMealLogs, mealStatus, readPlan } from "./nutrition-data"
 import type { ItemContextoChat } from "./chat-action-contract"
-import { activityDay, validDay } from "./local-date"
+import { activityDay, stepDay, validDay } from "./local-date"
 import { hydrationOn } from "./hydration"
 
 export const CONTEXTO_MAX_TEXTO = 200
@@ -35,6 +35,7 @@ export type ContextoDoAppIA = {
     tarefas_proximas: string[]
     materias_itens?: ItemContextoChat[]
     tarefas_itens?: ItemContextoChat[]
+    minutos_foco?: number
   }
   data_local?: string
   tom?: "acolhedor" | "direto"
@@ -166,9 +167,18 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
     const tarefas = cortarLista(tasks
       .filter(task => !task.done && task.due_date >= today && task.category === "Estudos")
       .map(task => `${task.label} (${task.due_date})`))
-    if (materias.length || tarefas.length) {
+    const focusFrom = stepDay(today, -6)
+    const focusSeconds = events.reduce((total, event) => {
+      const day = activityDay(event.payload.day, event.created_at)
+      const seconds = event.payload.seconds
+      return event.type === "study.focus.completed" && day >= focusFrom && day <= today &&
+        typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0 ? total + seconds : total
+    }, 0)
+    const minutos = Math.floor(focusSeconds / 60)
+    if (materias.length || tarefas.length || minutos) {
       contexto.estudos = { materias, tarefas_proximas: tarefas,
-        materias_itens: materiasItens, tarefas_itens: tarefasItens(["Estudos"]) }
+        materias_itens: materiasItens, tarefas_itens: tarefasItens(["Estudos"]),
+        ...(minutos ? { minutos_foco: minutos } : {}) }
       temBloco = true
     }
   }

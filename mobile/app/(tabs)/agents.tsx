@@ -36,7 +36,7 @@ import { usePreferences } from "../../src/preferences"
 import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { tamanhoDe, tipoDe } from "../../src/arquivos"
 import { agendaDraft, type TaskDraft } from "../../src/agenda-suggestions"
-import { chatRetryWindowMs, parseChatActions } from "../../src/chat-actions"
+import { chatRetryWindowMs, parseChatActions, parseNewChatActions } from "../../src/chat-actions"
 import { idRespostaChat } from "../../src/chat-action-contract"
 import { useChatActionControls } from "../../src/use-chat-actions"
 import { lerConsentimentos } from "../../src/consentimentos"
@@ -56,6 +56,7 @@ import {
 const chatPath: Partial<Record<ChatAgent, string>> = {
   nutrition: "nutricao",
   physical: "saude-fisica",
+  study: "estudos",
   geral: "geral",
 }
 
@@ -143,6 +144,7 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
       rows<Event>("events"),
       rows<Task>("tasks"),
     ])
+    const today = localDay()
     const contexto = montarContextoIA({
       consentimentos,
       checkin: checkins[0],
@@ -150,24 +152,25 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
       values,
       events,
       tasks,
-      today: localDay(),
+      today,
       tomPreferido: typeof values[agent + "_tone"] === "string" ? values[agent + "_tone"] as string : undefined,
     })
     const path = chatPath[agent]
-    if (!path) throw new Error("Este chat ainda está em desenvolvimento.")
+    if (!path || (agent !== "geral" && chatInDevelopment.includes(agent)))
+      throw new Error("Este chat ainda está em desenvolvimento.")
     let data: RespostaChatApp
     try {
       data = await comConsentimento(permitirExterno => chamarIA<RespostaChatApp>(
         "/chat/" + path,
         { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno,
-          compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}) },
+          compartilhar_texto: values.share_conversations === true, contexto: { ...contexto, data_local: today } },
         { timeoutMs: timeouts.chat },
       ), "chat", () => setGroqConsent(true))
     } finally {
       if (consentiuGroqNaSessao(sessao.user.id)) setGroqConsent(true)
     }
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
-    const acoes = parseChatActions(data.acoes, true)
+    const acoes = parseNewChatActions(data.acoes, contexto?.nutricao?.refeicoes.map(meal => meal.id))
     const responseId = acoes.length ? idRespostaChat(data.resposta_id) : undefined
     const { error: saveError } = await database.from("messages").upsert({
       agent,

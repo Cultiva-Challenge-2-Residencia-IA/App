@@ -140,4 +140,17 @@ describe("montarContextoIA", () => {
     expect(montarContextoIA({ ...entrada, consentimentos })?.nutricao?.agua_hoje).toBe("5 copo(s) de 250 ml")
     expect(montarContextoIA({ ...entrada, consentimentos: lerConsentimentos({}) })).toBeUndefined()
   })
+
+  it("soma minutos recentes de foco só com consentimento de Estudos", () => {
+    const entrada = {
+      values: {}, tasks: [], today: "2026-12-10",
+      events: ["2026-12-09", "2026-12-01"].map(day => ({
+        id: day, type: "study.focus.completed", payload: { day, seconds: 1500 }, created_at: day + "T12:00:00Z",
+      })),
+    }
+    const consentimentos = lerConsentimentos({})
+    expect(montarContextoIA({ ...entrada, consentimentos })?.estudos).toBeUndefined()
+    expect(montarContextoIA({ ...entrada, consentimentos: atualizarConsentimento(consentimentos, "estudos", true) })
+      ?.estudos?.minutos_foco).toBe(25)
+  })
 })

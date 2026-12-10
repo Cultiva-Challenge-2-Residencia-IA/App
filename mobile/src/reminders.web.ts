@@ -9,6 +9,14 @@ export async function setReminder(_reminder: "checkin" | "study", enabled: boole
   if (enabled) throw new Error(indisponivel)
 }
 
+export async function getWeeklyReminder() {
+  return { enabled: false, weekday: 2, time: "09:00" }
+}
+
+export async function setWeeklyReminder(_accountId: string, enabled: boolean, _weekday?: number, _time?: string) {
+  if (enabled) throw new Error(indisponivel)
+}
+
 export async function hasTaskReminder(_id: string) {
   return false
 }

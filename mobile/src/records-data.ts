@@ -5,7 +5,7 @@ import type { IconName } from "./icons"
 import type { TimelineEntry } from "./records-view"
 import { mealStatus, type MealStatus } from "./nutrition-data"
 
-export const categories = ["Todos", "Check-ins", "Nutrição", "Atividades", "Estudos", "Scanner", "Relatórios"] as const
+export const categories = ["Todos", "Check-ins", "Nutrição", "Atividades", "Estudos", "Scanner", "Áudio", "Relatórios"] as const
 export const periods = [7, 30] as const
 
 const types: Record<string, { title: string; category: string; icon: IconName }> = {
@@ -19,6 +19,7 @@ const types: Record<string, { title: string; category: string; icon: IconName }>
   "task.completed": { title: "Tarefa concluída", category: "Atividades", icon: "check" },
   "task.reopened": { title: "Tarefa reaberta", category: "Atividades", icon: "calendar" },
   "scan.saved": { title: "Imagem revisada", category: "Scanner", icon: "scan" },
+  "audio.saved": { title: "Registro por áudio", category: "Áudio", icon: "record" },
   "report.saved": { title: "Relatório salvo", category: "Relatórios", icon: "note" },
   "flashcard.created": { title: "Cartão criado", category: "Estudos", icon: "book" },
   "flashcard.reviewed": { title: "Cartão revisado", category: "Estudos", icon: "book" },
@@ -71,6 +72,7 @@ export function summarizeRecords(records: Event[], category: string, hydration: 
   if (category === "Atividades") return [{ icon: "check", label: amountText(count("task.completed"), "tarefa concluída", "tarefas concluídas") }]
   if (category === "Estudos") return [{ icon: "book", label: amountText(count("flashcard.reviewed"), "cartão revisado", "cartões revisados") }]
   if (category === "Scanner") return [{ icon: "scan", label: amountText(records.length, "imagem revisada", "imagens revisadas") }]
+  if (category === "Áudio") return [{ icon: "record", label: amountText(records.length, "transcrição salva", "transcrições salvas") }]
   return [{ icon: "note", label: amountText(records.length, "relatório salvo", "relatórios salvos") }]
 }
 

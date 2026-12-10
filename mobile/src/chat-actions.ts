@@ -142,6 +142,12 @@ export function isPending(action: ChatAction) {
   return !action.decisao || action.decisao === "processando"
 }
 
+export function parseNewChatActions(value: unknown, activeMealIds: Iterable<string> = []) {
+  const meals = new Set(activeMealIds)
+  return parseChatActions(value, true)
+    .filter(proposal => proposal.tipo !== "refeicao.registrar" || meals.has(proposal.argumentos.mealId))
+}
+
 export function isDestructive(action: ChatAction) {
   return action.tipo.endsWith(".remover")
 }

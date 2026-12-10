@@ -10,6 +10,7 @@ export type ChaveConsentimento =
   | "estudos"
   | "memoria"
   | "saude"
+  | "audio"
 
 export type RegistroConsentimento = {
   aceito: boolean
@@ -43,6 +44,7 @@ const CHAVES: ChaveConsentimento[] = [
   "estudos",
   "memoria",
   "saude",
+  "audio",
 ]
 
 function registroVazio(): RegistroConsentimento {

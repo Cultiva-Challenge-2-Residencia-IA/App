@@ -7,6 +7,7 @@ import { NotebookProvider } from "../../src/notebook-data"
 import { useAccount } from "../../src/session"
 import { tones, usePalette } from "../../src/ui"
 import { Icon, type IconName } from "../../src/icons"
+import { useWeeklyNotification } from "../../src/use-weekly-notification"
 
 const tabs = [
   { name: "today", title: "Hoje", icon: "home" },
@@ -18,6 +19,8 @@ const tabs = [
 
 function Navigation() {
   const colors = usePalette()
+  const account = useAccount()
+  useWeeklyNotification(account.id)
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return
     document.documentElement.style.backgroundColor = colors.hero
@@ -49,6 +52,7 @@ function Navigation() {
             ),
           }} />
         ))}
+        <Tabs.Screen name="weekly-report" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" }, title: "Resumo semanal" }} />
       </Tabs>
     </View>
   )

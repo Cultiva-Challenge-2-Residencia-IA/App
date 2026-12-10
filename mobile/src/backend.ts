@@ -50,7 +50,9 @@ export const chatAgents = {
   },
 } as const
 export type ChatAgent = keyof typeof chatAgents
-export const chatInDevelopment: readonly Agent[] = ["mental", "study"]
+export const chatInDevelopment: readonly Agent[] = process.env.EXPO_PUBLIC_ESTUDOS_CHAT_ATIVO === "true"
+  ? ["mental"]
+  : ["mental", "study"]
 export type Task = {
   id: string
   label: string

@@ -448,9 +448,10 @@ export const ROTULOS_CONSENTIMENTO: { chave: ChaveConsentimento; titulo: string 
   { chave: "checkin", titulo: "Compartilhar check-in do dia com agentes" },
   { chave: "nutricao", titulo: "Compartilhar plano e registros de Nutrição" },
   { chave: "saude_fisica", titulo: "Compartilhar treino ativo de Saúde Física" },
-  { chave: "estudos", titulo: "Compartilhar matérias e tarefas de Estudos" },
+  { chave: "estudos", titulo: "Compartilhar matérias, tarefas e minutos de foco de Estudos" },
   { chave: "memoria", titulo: "Permitir memória e perfil nos agentes" },
   { chave: "saude", titulo: "Consentir condição de saúde (dado sensível)" },
+  { chave: "audio", titulo: "Permitir transcrição de áudio no servidor do Cultiva" },
 ]
 
 const styles = StyleSheet.create({

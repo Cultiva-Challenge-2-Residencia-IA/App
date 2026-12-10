@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest"
-import { parseChatActions } from "./chat-actions"
+import { parseChatActions, parseNewChatActions } from "./chat-actions"
 
 describe("parseChatActions", () => {
+  it("só mostra propostas de refeição que existem no plano enviado com consentimento", () => {
+    const proposals = ["fora-do-plano", "jantar"].map(mealId => ({
+      tipo: "refeicao.registrar", argumentos: { mealId, status: "completed" },
+    }))
+    expect(parseNewChatActions(proposals)).toEqual([])
+    expect(parseNewChatActions(proposals, ["jantar"])).toMatchObject([
+      { indice: 1, argumentos: { mealId: "jantar" } },
+    ])
+  })
   it("normalizes valid actions and drops invalid arguments", () => {
     const actions = parseChatActions([
       {

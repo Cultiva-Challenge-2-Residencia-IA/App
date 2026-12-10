@@ -6,7 +6,7 @@ O app usa Expo SDK 58, Expo Router, TypeScript e Supabase. Use Node.js 22.13 ou 
 
 1. Use um projeto Supabase de demonstração para a entrega. Na raiz do repositório, vincule o projeto com `supabase link --project-ref <ref>` e confira as migrações com `supabase db push --dry-run --remote` antes de rodar `supabase db push --remote`. Os exemplos de CLI usam a versão 3. Para desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
 2. Habilite login por e-mail. O modelo [recovery.html](../supabase/templates/recovery.html) já está configurado para a CLI local. No projeto hospedado, use esse conteúdo em **Authentication → Email Templates → Reset Password**. O Supabase bloqueia a personalização do template no plano gratuito com o provedor de e-mail padrão. Use SMTP próprio para publicar o modelo e enviar e-mails fora da equipe do projeto. Se a confirmação de cadastro estiver ativa, configure também a URL de retorno. Para a demonstração sem SMTP, use uma conta de teste previamente confirmada.
-3. Defina `EXPO_PUBLIC_CULTIVA_API_URL` no `.env` com o endereço público da API de IA (a API precisa ter `CULTIVA_SUPABASE_URL` apontando para este projeto Supabase, para validar o JWT da sessão). O Chat geral usa `/chat/geral`; Saúde mental e Estudos ainda não têm chat: aparecem como em desenvolvimento.
+3. Defina `EXPO_PUBLIC_CULTIVA_API_URL` no `.env` com o endereço público da API de IA. A API usa `CULTIVA_SUPABASE_URL` para validar o JWT da sessão. O Chat geral usa `/chat/geral` e Estudos usa `/chat/estudos`. Ative `EXPO_PUBLIC_ESTUDOS_CHAT_ATIVO=true` no `.env` local ou no ambiente `release` após a aprovação e publicação do corpus de Estudos pelo backend #58. Saúde Mental aparece como em desenvolvimento.
 4. Em `mobile`, copie `.env.example` para `.env` e preencha a URL e a chave **publicável** do projeto. Aparelhos físicos precisam de uma URL acessível pela rede. Use HTTPS em produção.
 
 ```powershell
@@ -74,7 +74,19 @@ O `assembleRelease` local assina com a chave de debug do template, o que serve p
 
 Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
 
-Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. Enquanto a pessoa autoriza o Groq na sessão e o chat está aberto, o app consulta `GET /chat/status` e avisa qual serviço responde. Falhas nessa consulta não interrompem o chat. O contexto diário respeita o consentimento de cada área. O Chat geral tem apenas a conversa.
+Os chats de Nutrição, Saúde Física, Estudos (quando ativado) e Chat geral respondem pelo backend do Cultiva, com fontes citadas. O chat de Estudos mostra a resposta do portão de integridade acadêmica, incluindo o encaminhamento do backend a professor ou monitoria. Enquanto a pessoa autoriza o Groq na sessão e o chat está aberto, o app consulta `GET /chat/status` e avisa qual serviço responde. Falhas nessa consulta não interrompem o chat. O contexto diário respeita o consentimento de cada área. Estudos inclui matérias, tarefas próximas e minutos de foco dos últimos sete dias. O Chat geral tem apenas a conversa.
+
+#### Resumo semanal
+
+Em **Hoje → Resumo semanal**, o app reúne os agregados dos últimos sete dias completos dos blocos com consentimento ativo. O Android pode agendar um lembrete local em **Perfil → Lembretes**, com segunda-feira às 9h como horário inicial. Tocar na notificação abre o resumo. A versão web oferece o acesso manual em Hoje.
+
+O backend #181 implementa `POST /resumo/semanal` com `{periodo: {inicio, fim}, areas}`. Os blocos são `checkin` (dias registrados e médias), `nutricao` (água por dia e contagem de refeições), `saude_fisica` (treinos concluídos) e `estudos` (minutos de foco e tarefas concluídas). A resposta usa `texto`, `por_area` com as mesmas chaves e `sugestoes` com até três itens `{titulo, descricao?, data?, horario?, categoria?}`. Um resumo bem-sucedido aparece em Registros. Aceitar ou ajustar uma sugestão abre um rascunho na Agenda para confirmar. Se a API estiver indisponível, o app oferece tentar de novo.
+
+#### Registro por áudio
+
+Autorize a transcrição em **Perfil → Dados e privacidade** e abra **Hoje → Registrar por áudio**. A gravação dura até dois minutos. O arquivo temporário é descartado após o processamento. O microfone na web depende de HTTPS e de suporte à gravação no navegador.
+
+O backend #155 implementa `POST /multimodal/audio/transcricao` com o áudio no campo multipart `arquivo` e `POST /multimodal/audio/confirmacao` com o JSON `{texto}`. Para revisão, a primeira resposta traz `{texto, requer_confirmacao: true}`. A segunda resposta traz `{confirmado: true}` após revalidar o texto editado. Quando o backend retornar `bloqueado: true` ou `resposta_fixa`, o app mostra o aviso e remove a opção de salvar.
 
 #### Ações propostas no chat
 
@@ -89,7 +101,7 @@ A integração com o backend #215 parte do campo `acoes` existente. O app acresc
 - `agua.ajustar` com `id` e `amount` em copos de 250 ml.
 - `refeicao.atualizar` com `id` e `status` entre `completed`, `partial`, `substituted` e `skipped`.
 
-O contrato proposto para o feedback é `POST /feedback/chat-action`, autenticado com a sessão do app. Quando a resposta da API incluir um `resposta_id` associado ao trace, o app envia `{resposta_id, indice, tipo, decisao}` por ação decidida. O índice começa em zero na lista original, e a decisão é `aceitou`, `editou` ou `ignorou`. A API deve tratar `(resposta_id, indice)` como chave idempotente, pois o app tenta reenviar decisões ainda pendentes ao reabrir o chat.
+O backend implementa `POST /feedback/chat-action`, autenticado com a sessão do app. Quando a resposta da API incluir um `resposta_id` associado ao trace, o app envia `{resposta_id, indice, tipo, decisao}` por ação decidida. O índice começa em zero na lista original, e a decisão é `aceitou`, `editou` ou `ignorou`. A API trata `(resposta_id, indice)` como chave idempotente, pois o app tenta reenviar decisões ainda pendentes ao reabrir o chat.
 
 ```powershell
 npm run typecheck
