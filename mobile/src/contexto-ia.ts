@@ -16,6 +16,7 @@ export type ContextoDoAppIA = {
     agua?: string
     atividade?: string
     prioridade?: string
+    agenda?: string[]
   }
   nutricao?: {
     refeicoes: { id: string; nome: string }[]
@@ -109,6 +110,12 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
       if (atividade) bloco.atividade = atividade
       if (prioridade) bloco.prioridade = prioridade
     }
+    // Compromissos de hoje da Agenda (tarefas com data de hoje), no consentimento do check-in.
+    const agenda = cortarLista(tasks
+      .filter(task => !task.done && task.due_date === today)
+      .sort((a, b) => (a.due_time ?? "99:99").localeCompare(b.due_time ?? "99:99"))
+      .map(task => task.due_time ? `${task.due_time.slice(0, 5)} ${task.label}` : task.label))
+    if (agenda.length) bloco.agenda = agenda
     if (Object.keys(bloco).length) {
       contexto.checkin = bloco
       temBloco = true

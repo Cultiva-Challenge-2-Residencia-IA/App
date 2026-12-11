@@ -186,3 +186,41 @@ describe("check-in no contexto", () => {
     expect(montar([antigo, checkin])?.checkin).toMatchObject({ humor: "4/5", agua: "2 copos" })
   })
 })
+
+describe("agenda de hoje no check-in", () => {
+  const tarefa = (id: string, label: string, due_date: string, due_time: string | null, done = false) => ({
+    id, label, category: "Pessoal", due_date, due_time, done, created_at: "2026-12-10T08:00:00Z",
+  })
+
+  it("envia só os compromissos pendentes de hoje, em ordem de horário, no consentimento do check-in", () => {
+    const consentimentos = atualizarConsentimento(lerConsentimentos({}), "checkin", true)
+    const contexto = montarContextoIA({
+      consentimentos,
+      checkins: [],
+      values: {},
+      events: [],
+      tasks: [
+        tarefa("t1", "Aula de inglês", "2026-12-11", "18:30:00"),
+        tarefa("t2", "Reunião", "2026-12-11", "14:00"),
+        tarefa("t3", "Comprar pão", "2026-12-11", null),
+        tarefa("t4", "Já feito", "2026-12-11", "09:00", true),
+        tarefa("t5", "Amanhã", "2026-12-12", "10:00"),
+      ],
+      today: "2026-12-11",
+    })
+    expect(contexto?.checkin?.agenda).toEqual(["14:00 Reunião", "18:30 Aula de inglês", "Comprar pão"])
+  })
+
+  it("não envia a agenda sem o consentimento do check-in", () => {
+    const contexto = montarContextoIA({
+      consentimentos: lerConsentimentos({}),
+      checkins: [],
+      values: {},
+      events: [],
+      tasks: [tarefa("t1", "Reunião", "2026-12-11", "14:00")],
+      today: "2026-12-11",
+      tomPreferido: "Objetivo",
+    })
+    expect(contexto?.checkin).toBeUndefined()
+  })
+})
