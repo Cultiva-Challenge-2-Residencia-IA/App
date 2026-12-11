@@ -9,6 +9,7 @@ import { lerBytes, tipoDe } from "../../src/arquivos"
 import { usePreferences } from "../../src/preferences"
 import { ReminderSettings } from "../../src/reminder-settings"
 import { clearReminders } from "../../src/reminders"
+import { sincronizarPerfilIA } from "../../src/sincronizar-perfil"
 import { apagarHistoricoDaIA, definirConsentimentoMemoria, salvarPerfilIA } from "../../src/ia"
 import { atualizarConsentimento, lerConsentimentos, perfilParaApi, VERSAO_TERMO_IA, type ChaveConsentimento, type PerfilOnboardingLocal } from "../../src/consentimentos"
 import { OnboardingModal, ROTULOS_CONSENTIMENTO } from "../../src/onboarding-perfil"
@@ -204,6 +205,8 @@ export default function Profile() {
       void action.run(async () => {
         await apagarHistoricoDaIA(user.id)
         await remove("messages", "owner", user.id)
+        // A exclusão no servidor da IA apaga também o perfil: ele é reenviado, para a restrição continuar valendo.
+        await sincronizarPerfilIA(user.id, values)
         setNotice("Conversas apagadas.")
       }),
     )
@@ -329,7 +332,7 @@ export default function Profile() {
               <ProfileSection>
                 <Copy heading label="Consentimento e compartilhamento" />
                 {Number.isFinite(consent) && <Copy muted label={"Aceite no cadastro em " + consentFormat.format(consent)} />}
-                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a um provedor externo, nos Estados Unidos, só durante a sessão. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
+                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a uma IA externa, de outra empresa e fora do Brasil, só durante a sessão. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
                 <Copy muted label={`Versão do termo de consentimento: ${VERSAO_TERMO_IA}`} />
                 {ROTULOS_CONSENTIMENTO.map(({ chave, titulo }) => (
                   <SettingsToggle key={chave} label={titulo} enabled={consentimentos[chave].aceito}

@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router"
 import { OnboardingInicialModal } from "../../src/onboarding-perfil"
+import { SincronizarPerfilIA } from "../../src/sincronizar-perfil"
 import { Preferences } from "../../src/preferences"
 import { NotebookProvider } from "../../src/notebook-data"
 import { useAccount } from "../../src/session"
@@ -48,6 +49,7 @@ export default function TabsLayout() {
       <NotebookProvider key={account.id}>
         <Navigation />
         <OnboardingInicialModal />
+        <SincronizarPerfilIA />
       </NotebookProvider>
     </Preferences>
   )

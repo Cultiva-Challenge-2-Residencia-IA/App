@@ -175,7 +175,7 @@ describe("consentimento da sessão", () => {
     const erro = await comConsentimentoDaSessao(async () => { throw indisponivel(true) }, "u1", async () => false)
       .catch(e => e as IaErro)
     expect(erro).toBeInstanceOf(IaErro)
-    expect(erro.message).toContain("não autorizou o envio ao Groq")
+    expect(erro.message).toContain("não autorizou o envio a uma IA externa")
     expect(erro.message).toContain("autorize quando for pedido")
   })
 
@@ -215,7 +215,7 @@ describe("consentimento da sessão", () => {
     const erro = await comConsentimentoDaSessao(async () => { throw new IaLocalIndisponivel(false, true) }, "u1", perguntar)
       .catch(e => e as IaErro)
     expect(perguntar).not.toHaveBeenCalled()
-    expect(erro.message).toBe("O limite de uso do Groq foi atingido agora. Tente de novo em alguns segundos.")
+    expect(erro.message).toBe("O limite de uso da IA externa foi atingido agora. Tente de novo em alguns segundos.")
   })
 
   it("o 503 do servidor com limite_externo vira o erro com limiteExterno", () => {

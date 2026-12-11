@@ -1,5 +1,7 @@
 import type { CheckIn, Event, Task } from "./backend"
 import type { ConsentimentosIA } from "./consentimentos"
+import { hydrationOn } from "./hydration"
+import { activityDay } from "./local-date"
 import { latestMealLogs, mealStatus, readPlan } from "./nutrition-data"
 
 export const CONTEXTO_MAX_TEXTO = 200
@@ -32,7 +34,7 @@ export type ContextoDoAppIA = {
 
 export type EntradaContextoIA = {
   consentimentos: ConsentimentosIA
-  checkin?: CheckIn
+  checkins: CheckIn[]
   values: Record<string, unknown>
   events: Event[]
   tasks: Task[]
@@ -65,20 +67,25 @@ export function mapearTom(tomPreferido?: string): "acolhedor" | "direto" | undef
 }
 
 export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | undefined {
-  const { consentimentos, checkin, values, events, tasks, today, tomPreferido } = entrada
+  const { consentimentos, checkins, values, events, tasks, today, tomPreferido } = entrada
   const contexto: ContextoDoAppIA = {}
   let temBloco = false
 
-  if (consentimentos.checkin.aceito && checkin) {
+  if (consentimentos.checkin.aceito) {
+    // Só o dia de hoje: um check-in antigo não descreve como a pessoa está agora.
+    const checkin = checkins.find(item => activityDay(item.activity_date, item.created_at) === today)
+    const copos = hydrationOn(today, checkins, events).cups
     const bloco: NonNullable<ContextoDoAppIA["checkin"]> = {}
-    if (Number.isFinite(checkin.mood)) bloco.humor = cortar(`${checkin.mood}/5`)
-    if (Number.isFinite(checkin.energy)) bloco.energia = cortar(`${checkin.energy}/5`)
-    if (Number.isFinite(checkin.stress)) bloco.estresse = cortar(`${checkin.stress}/5`)
-    if (Number.isFinite(checkin.water) && checkin.water > 0) bloco.agua = cortar(`${checkin.water} copos`)
-    const atividade = cortar(checkin.activity)
-    const prioridade = cortar(checkin.priority)
-    if (atividade) bloco.atividade = atividade
-    if (prioridade) bloco.prioridade = prioridade
+    if (copos > 0) bloco.agua = cortar(`${copos} copos`)
+    if (checkin) {
+      if (Number.isFinite(checkin.mood)) bloco.humor = cortar(`${checkin.mood}/5`)
+      if (Number.isFinite(checkin.energy)) bloco.energia = cortar(`${checkin.energy}/5`)
+      if (Number.isFinite(checkin.stress)) bloco.estresse = cortar(`${checkin.stress}/5`)
+      const atividade = cortar(checkin.activity)
+      const prioridade = cortar(checkin.priority)
+      if (atividade) bloco.atividade = atividade
+      if (prioridade) bloco.prioridade = prioridade
+    }
     if (Object.keys(bloco).length) {
       contexto.checkin = bloco
       temBloco = true
