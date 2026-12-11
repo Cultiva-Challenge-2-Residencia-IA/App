@@ -224,3 +224,16 @@ describe("agenda de hoje no check-in", () => {
     expect(contexto?.checkin).toBeUndefined()
   })
 })
+
+describe("hora local no contexto", () => {
+  it("envia a hora do aparelho junto da data, para a API não propor horário que já passou", () => {
+    const contexto = montarContextoIA({
+      consentimentos: lerConsentimentos({}),
+      checkins: [], values: {}, events: [], tasks: [],
+      today: "2026-12-11", tomPreferido: "Objetivo",
+      agora: new Date(2026, 11, 11, 7, 5),
+    })
+    expect(contexto?.data_local).toBe("2026-12-11")
+    expect(contexto?.hora_local).toBe("07:05")
+  })
+})

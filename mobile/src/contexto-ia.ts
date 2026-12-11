@@ -39,6 +39,7 @@ export type ContextoDoAppIA = {
     minutos_foco?: number
   }
   data_local?: string
+  hora_local?: string
   tom?: "acolhedor" | "direto"
 }
 
@@ -50,6 +51,8 @@ export type EntradaContextoIA = {
   events: Event[]
   tasks: Task[]
   today: string
+  /** Hora local do aparelho (HH:MM); sem ela, a API não sabe o que já passou hoje. */
+  agora?: Date
   tomPreferido?: string
 }
 
@@ -199,7 +202,11 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
   const tom = mapearTom(tomPreferido)
   if (tom) contexto.tom = tom
   const data = cortar(today)
-  if (data && (temBloco || tom)) contexto.data_local = data
+  if (data && (temBloco || tom)) {
+    contexto.data_local = data
+    const agora = entrada.agora ?? new Date()
+    contexto.hora_local = `${String(agora.getHours()).padStart(2, "0")}:${String(agora.getMinutes()).padStart(2, "0")}`
+  }
 
   return temBloco || tom ? contexto : undefined
 }
