@@ -1,7 +1,8 @@
 import type { PerfilOnboardingIA } from "./ia-core"
 import type { ObjetivoCultiva } from "./onboarding-etapas"
 
-export const VERSAO_TERMO_IA = "2026-12-08"
+// 2026-12-11: o check-in passa a incluir a agenda de hoje até 30 dias e a hora local do aparelho.
+export const VERSAO_TERMO_IA = "2026-12-11"
 
 export type ChaveConsentimento =
   | "checkin"
