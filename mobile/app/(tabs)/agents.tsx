@@ -43,8 +43,9 @@ import { lerConsentimentos } from "../../src/consentimentos"
 import { textoDaResposta, type RespostaChatApp } from "../../src/chat-response"
 import { avisoStatusIa, consentiuGroqNaSessao, IaLocalIndisponivel, mensagemLimiteExterno, type AvisoStatusIa } from "../../src/ia-core"
 import type { MenuAction } from "../../src/agent-workspace"
+import { EscolhaDoModelo } from "../../src/escolha-do-modelo"
+import { MODELOS, precisaEscolherModelo, VERSAO_DA_ESCOLHA, type Modelo } from "../../src/modelo-ia"
 
-type Modelo = "cultiva" | "externo"
 import { useAccount } from "../../src/session"
 import {
   Button,
@@ -144,13 +145,19 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
   }
 
   const opcoesDeModelo: MenuAction[] = [
-    { label: "IA do Cultiva", icon: "shield", selected: modelo === "cultiva", dimmed: iaLocal === false,
-      description: "Mais privada: suas mensagens são processadas só nos computadores da equipe. Pode demorar mais e dar respostas menos completas. Lembra cerca de 10 perguntas anteriores.",
-      run: () => escolherModelo("cultiva") },
-    { label: "IA externa (DeepSeek)", icon: "message", selected: modelo === "externo",
-      description: "Pode responder mais rápido e melhor. Suas mensagens e os dados usados na resposta são enviados ao DeepSeek, uma empresa na China. Lembra cerca de 20 perguntas anteriores.",
-      run: () => escolherModelo("externo") },
+    { label: MODELOS.cultiva.titulo, icon: "shield", selected: modelo === "cultiva", dimmed: iaLocal === false,
+      description: MODELOS.cultiva.descricao, run: () => escolherModelo("cultiva") },
+    { label: MODELOS.externo.titulo, icon: "message", selected: modelo === "externo",
+      description: MODELOS.externo.descricao, run: () => escolherModelo("externo") },
   ]
+
+  /** A escolha do primeiro acesso vale como padrão, com a data do aceite. */
+  function definirPadrao(escolhido: Modelo) {
+    void action.run(async () => {
+      await save("ia_modelo", escolhido)
+      await save("ia_modelo_escolha", { em: new Date().toISOString(), versao: VERSAO_DA_ESCOLHA })
+    })
+  }
 
   async function reply(id: string) {
     const database = client()
@@ -189,6 +196,8 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
     }
     // Sem o provedor no servidor, não há escolha: vale a reserva externa, com o aviso e o aceite na sessão.
     const comEscolha = (iaExterna.current ?? (await consultarStatus())?.ia_externa) === "deepseek"
+    if (precisaEscolherModelo(values, comEscolha))
+      throw new Error("Escolha qual IA usar e toque em tentar de novo.")
     let data: RespostaChatApp
     if (comEscolha) {
       try {
@@ -315,6 +324,10 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
   }
 
   return (
+    <>
+    {active && precisaEscolherModelo(values, temEscolha) && (
+      <EscolhaDoModelo iaLocal={iaLocal} busy={action.busy} error={action.error} onEscolher={definirPadrao} />
+    )}
     <AgentChatView
       agent={agent}
       active={active}
@@ -342,6 +355,7 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
         ...(temEscolha ? opcoesDeModelo : []),
       ]}
     />
+    </>
   )
 }
 
