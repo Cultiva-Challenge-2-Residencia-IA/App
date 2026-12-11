@@ -3,7 +3,7 @@ import { Alert } from "react-native"
 import * as DocumentPicker from "expo-document-picker"
 import { randomUUID } from "expo-crypto"
 import type { Event } from "./backend"
-import { apagarCopia, chamarIA, comConsentimento, copiaLocal, formulario, lerTextoLocal, timeouts } from "./ia"
+import { apagarCopia, chamarIA, comAceiteDeDocumento, copiaLocal, formulario, lerTextoLocal, timeouts } from "./ia"
 import { tamanhoDe } from "./arquivos"
 import { blankMeal, confirmPlan, planDraft, planSourceIssues, type Meal, type NutritionPlan } from "./nutrition-data"
 import { Button, Card, Copy, Field, Row, Status, useAction } from "./ui"
@@ -66,13 +66,13 @@ export function NutritionImport({ events, current, activate, close, scanner, ent
   function interpret() {
     void action.run(async () => {
       const copia = pdf ? copiaLocal(pdf.uri) : undefined
-      const data = await comConsentimento(permitirExterno => chamarIA<{ plano: unknown; fonte_texto?: string }>(
+      const data = await comAceiteDeDocumento(permitirDeepseek => chamarIA<{ plano: unknown; fonte_texto?: string }>(
         "/multimodal/plano-alimentar",
         formulario(pdf
-          ? { arquivo: { uri: pdf.uri, name: pdf.name, type: "application/pdf", file: pdf.file }, permitir_externo: permitirExterno }
-          : { texto: text.trim(), permitir_externo: permitirExterno }),
+          ? { arquivo: { uri: pdf.uri, name: pdf.name, type: "application/pdf", file: pdf.file }, permitir_deepseek: permitirDeepseek }
+          : { texto: text.trim(), permitir_deepseek: permitirDeepseek }),
         { timeoutMs: timeouts.plano },
-      ), "documento")
+      ))
       apagarCopia(copia) // só depois de dar certo: numa nova tentativa, o arquivo ainda existe
       const next = planDraft(data.plano, randomUUID)
       const source = typeof data.fonte_texto === "string" ? data.fonte_texto : text

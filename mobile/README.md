@@ -72,9 +72,9 @@ O `assembleRelease` local assina com a chave de debug do template, o que serve p
 
 ## Validação
 
-Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
+Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA do Cultiva estiver fora e o servidor oferecer o DeepSeek, o app pergunta antes de enviar o documento a ele (uma empresa na China); o preenchimento manual também está disponível.
 
-Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. Enquanto a pessoa autoriza o Groq na sessão e o chat está aberto, o app consulta `GET /chat/status` e avisa qual serviço responde. Falhas nessa consulta não interrompem o chat. O contexto diário respeita o consentimento de cada área. O Chat geral tem apenas a conversa.
+Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. Com o chat aberto, o app consulta `GET /chat/status` para saber se a IA do Cultiva está no ar e se há IA externa. Não há reserva automática: sem a IA do Cultiva e sem a escolha da IA externa, o chat fica indisponível. Falhas nessa consulta não interrompem o chat. O contexto diário respeita o consentimento de cada área. O Chat geral tem apenas a conversa.
 
 #### Ações propostas no chat
 

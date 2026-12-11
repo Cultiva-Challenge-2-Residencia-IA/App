@@ -14,7 +14,7 @@ import { Button, Copy, Row, Status, tones, usePalette } from "./ui"
 import { ChatMarkdown } from "./chat-markdown"
 import { ChatSources } from "./chat-sources"
 import { chatsIndicados, conversaLonga } from "./chat-response"
-import { separarFontes, type AvisoStatusIa } from "./ia-core"
+import { separarFontes } from "./ia-core"
 
 type Suggestion = { label: string; icon: IconName; prompt: string }
 const prompts: Record<ChatAgent, Suggestion[]> = {
@@ -92,7 +92,7 @@ function Aguardando({ color }: { color: string }) {
   return <Text style={[styles.loadingText, { color }]}>Aguardando resposta… {segundos} s</Text>
 }
 
-export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onActions, actionRecords, actionErrors, undoItems, onUndo, unavailable, statusNotice, active, onRedirect, modelo }: {
+export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onActions, actionRecords, actionErrors, undoItems, onUndo, unavailable, active, onRedirect, modelo }: {
   saveNote: (message: Message, text: string) => void
   agent: ChatAgent
   messages?: Message[]
@@ -110,7 +110,6 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   onUndo: (item: ChatUndo) => void
   actions: MenuAction[]
   unavailable?: boolean
-  statusNotice?: AvisoStatusIa
   active: boolean
   onRedirect: (target: ChatAgent, message: string) => void
   modelo?: "cultiva" | "externo"
@@ -135,11 +134,6 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   const conversationBackground = messages === undefined || messages.length > 0 ? colors.paper : colors.hero
   const loadingColor = conversationBackground === colors.paper ? colors.ink : colors.lime
   const loadingTextColor = conversationBackground === colors.paper ? colors.muted : tones.onCanvas
-  const noticeText = statusNotice === "groq"
-    ? "A IA local está fora do ar. As respostas desta sessão estão sendo processadas por uma IA externa."
-    : statusNotice === "local-retornou"
-      ? "A IA local voltou. As próximas respostas podem usar o serviço local."
-      : undefined
 
   function submit() {
     if (!canSend) return
@@ -171,11 +165,6 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
     <View style={styles.chat}>
       <View style={[styles.conversation, { backgroundColor: conversationBackground }]}>
         {messages?.length === 0 && <ChatGrid />}
-        {!!noticeText && (
-          <View accessibilityLiveRegion="polite" style={[styles.statusNotice, { backgroundColor: colors.surface, borderColor: colors.lime }]}>
-            <Text style={[styles.statusNoticeText, { color: colors.ink }]}>{noticeText}</Text>
-          </View>
-        )}
         <FlatList
           ref={history}
           style={styles.history}

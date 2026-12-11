@@ -34,14 +34,14 @@ import {
 } from "../../src/backend"
 import { montarContextoIA } from "../../src/contexto-ia"
 import { usePreferences } from "../../src/preferences"
-import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
+import { apagarCopia, chamarIA, comAceiteDeDocumento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { tamanhoDe, tipoDe } from "../../src/arquivos"
 import { chatRetryWindowMs, parseChatActions } from "../../src/chat-actions"
 import { idRespostaChat } from "../../src/chat-action-contract"
 import { useChatActionControls } from "../../src/use-chat-actions"
 import { lerConsentimentos } from "../../src/consentimentos"
 import { textoDaResposta, type RespostaChatApp } from "../../src/chat-response"
-import { avisoStatusIa, consentiuGroqNaSessao, IaLocalIndisponivel, mensagemLimiteExterno, type AvisoStatusIa } from "../../src/ia-core"
+import { IaLocalIndisponivel, mensagemLimiteExterno } from "../../src/ia-core"
 import type { MenuAction } from "../../src/agent-workspace"
 import { EscolhaDoModelo } from "../../src/escolha-do-modelo"
 import { MODELOS, precisaEscolherModelo, VERSAO_DA_ESCOLHA, type Modelo } from "../../src/modelo-ia"
@@ -83,9 +83,6 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
   const modelo: Modelo = values.ia_modelo === "externo" ? "externo" : "cultiva"
   const [temEscolha, setTemEscolha] = useState(false)
   const iaExterna = useRef<string>(undefined)
-  const [groqConsent, setGroqConsent] = useState(() => consentiuGroqNaSessao(user.id))
-  const [iaNotice, setIaNotice] = useState<AvisoStatusIa>()
-  const lastIaStatus = useRef<boolean | undefined>(undefined)
   async function load() {
     const messages = await rows<Message>("messages", { column: "agent", value: agent })
     const loaded = messages.reverse().map(message => ({
@@ -114,18 +111,13 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
     }
   }
 
-  // Disponibilidade da IA do Cultiva e do provedor externo; sem escolha de modelo, o aviso da reserva.
+  // Disponibilidade da IA do Cultiva e do provedor externo.
   useFocusEffect(useCallback(() => {
     if (!active || !chatPath[agent]) return
     let polling = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = async () => {
-      const status = await consultarStatus()
-      if (polling && status && status.ia_externa !== "deepseek" && consentiuGroqNaSessao(user.id)) {
-        const previous = lastIaStatus.current
-        lastIaStatus.current = status.ia_local
-        setIaNotice(avisoStatusIa(status.ia_local, previous))
-      }
+      await consultarStatus()
       if (polling) timer = setTimeout(() => void check(), 45_000)
     }
     void check()
@@ -133,7 +125,7 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
       polling = false
       if (timer) clearTimeout(timer)
     }
-  }, [active, agent, groqConsent]))
+  }, [active, agent]))
 
   function escolherModelo(escolhido: Modelo) {
     if (escolhido === "cultiva" && iaLocal === false) {
@@ -194,7 +186,7 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
       conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content,
       compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}),
     }
-    // Sem o provedor no servidor, não há escolha: vale a reserva externa, com o aviso e o aceite na sessão.
+    // Sem o provedor no servidor, não há escolha nem reserva: só a IA do Cultiva responde.
     const comEscolha = (iaExterna.current ?? (await consultarStatus())?.ia_externa) === "deepseek"
     if (precisaEscolherModelo(values, comEscolha))
       throw new Error("Escolha qual IA usar e toque em tentar de novo.")
@@ -202,7 +194,7 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
     if (comEscolha) {
       try {
         data = await chamarIA<RespostaChatApp>("/chat/" + path,
-          { ...pedido, modelo, permitir_externo: modelo === "externo" }, { timeoutMs: timeouts.chat })
+          { ...pedido, modelo }, { timeoutMs: timeouts.chat })
       } catch (erro) {
         // Nada vai para fora sem a pessoa escolher a IA externa no menu.
         if (!(erro instanceof IaLocalIndisponivel)) throw erro
@@ -214,11 +206,10 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
       }
     } else {
       try {
-        data = await comConsentimento(permitirExterno => chamarIA<RespostaChatApp>("/chat/" + path,
-          { ...pedido, permitir_externo: permitirExterno }, { timeoutMs: timeouts.chat }),
-          "chat", () => setGroqConsent(true))
-      } finally {
-        if (consentiuGroqNaSessao(sessao.user.id)) setGroqConsent(true)
+        data = await chamarIA<RespostaChatApp>("/chat/" + path, pedido, { timeoutMs: timeouts.chat })
+      } catch (erro) {
+        if (!(erro instanceof IaLocalIndisponivel)) throw erro
+        throw new Error("A IA do Cultiva está indisponível agora. Tente de novo mais tarde.")
       }
     }
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
@@ -334,7 +325,6 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
       messages={messages}
       draft={draft}
       modelo={temEscolha ? modelo : undefined}
-      statusNotice={iaNotice}
       changeDraft={setDraft}
       busy={action.busy}
       unavailable={agent !== "geral" && chatInDevelopment.includes(agent)}
@@ -474,12 +464,12 @@ function Scanner({ agent, onUseReport }: { agent: Agent; onUseReport: () => void
                     setDetails(texto)
                     if (!title.trim()) setTitle("Rótulo nutricional")
                   } else {
-                    const resultado = await comConsentimento(permitirExterno =>
+                    const resultado = await comAceiteDeDocumento(permitirDeepseek =>
                       chamarIA<{ texto: string; avisos?: string[]; resposta_fixa?: string | null }>(
                         "/multimodal/imagem/documento/transcricao",
-                        formulario({ arquivo, permitir_externo: permitirExterno }),
+                        formulario({ arquivo, permitir_deepseek: permitirDeepseek }),
                         { timeoutMs: timeouts.transcricao },
-                      ), "documento",
+                      ),
                     )
                     if (!resultado.texto) throw new Error(resultado.resposta_fixa ?? "Não encontrei texto na foto.")
                     setDetails([resultado.texto, ...(resultado.avisos ?? [])].join("\n\n"))

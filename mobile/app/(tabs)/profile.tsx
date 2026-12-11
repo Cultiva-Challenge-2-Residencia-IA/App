@@ -443,7 +443,7 @@ export default function Profile() {
                 <Copy heading label="Consentimento e compartilhamento" />
                 {Number.isFinite(consent) && <Copy muted label={"Aceite no cadastro em " + consentFormat.format(consent)} />}
                 {Number.isFinite(ageConsent) && <Copy muted label={"Declaração de 18 anos ou mais em " + consentFormat.format(ageConsent)} />}
-                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a um provedor externo, nos Estados Unidos, só durante a sessão. Se a opção de IA externa (DeepSeek) aparecer no menu do chat e você a escolher, suas mensagens são enviadas ao DeepSeek, uma empresa na China. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
+                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se ele estiver fora do ar, o chat fica indisponível. Se a opção de IA externa (DeepSeek) aparecer no menu do chat e você a escolher, suas mensagens são enviadas ao DeepSeek, uma empresa na China. Fotos e documentos só vão ao DeepSeek se a IA do Cultiva estiver fora e você autorizar na hora. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
                 <Copy muted label={`Versão do termo de consentimento: ${VERSAO_TERMO_IA}`} />
                 {ROTULOS_CONSENTIMENTO.map(({ chave, titulo }) => (
                   <SettingsToggle key={chave} label={titulo} enabled={consentimentos[chave].aceito}
