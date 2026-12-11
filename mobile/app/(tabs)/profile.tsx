@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
-import { Alert, Linking, Platform } from "react-native"
-import { useRouter } from "expo-router"
+import { useCallback, useEffect, useState } from "react"
+import { Alert, AppState, Linking, Platform } from "react-native"
+import { useFocusEffect, useRouter } from "expo-router"
 import * as ImagePicker from "expo-image-picker"
 import { randomUUID } from "expo-crypto"
 import { useAccount } from "../../src/session"
@@ -11,10 +11,12 @@ import { ReminderSettings } from "../../src/reminder-settings"
 import { clearReminders } from "../../src/reminders"
 import { sincronizarPerfilIA } from "../../src/sincronizar-perfil"
 import { apagarHistoricoDaIA, definirConsentimentoMemoria, salvarPerfilIA } from "../../src/ia"
+import { deleteAccountAfterAiCleanup } from "../../src/account-actions"
 import { atualizarConsentimento, lerConsentimentos, perfilParaApi, VERSAO_TERMO_IA, type ChaveConsentimento, type PerfilOnboardingLocal } from "../../src/consentimentos"
 import { OnboardingModal, ROTULOS_CONSENTIMENTO } from "../../src/onboarding-perfil"
 import { AccountPanel, ProfileSection, ProfileSheet, SettingsRow, SettingsToggle, ThemePreviews, type ThemeName } from "../../src/profile-view"
 import { Button, Copy, Field, Page, Row, Status, themes, useAction } from "../../src/ui"
+import { validateEmail, validatePassword } from "../../../src/lib/validation"
 
 type Panel = "account" | "reminders" | "safety" | "privacy" | "onboarding"
 const headings: Record<Panel, string> = {
@@ -47,7 +49,12 @@ export default function Profile() {
   const action = useAction()
   const [panel, setPanel] = useState<Panel>()
   const [notice, setNotice] = useState("")
+  const [sessionNotice, setSessionNotice] = useState("")
   const [draftName, setDraftName] = useState("")
+  const [emailDraft, setEmailDraft] = useState("")
+  const [currentPassword, setCurrentPassword] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
   const [contactName, setContactName] = useState("")
   const [phone, setPhone] = useState("")
   const [photoUri, setPhotoUri] = useState("")
@@ -55,6 +62,9 @@ export default function Profile() {
   const name = typeof user.user_metadata.name === "string" ? user.user_metadata.name : ""
   const photoPath = ownProfilePhotoPath(user.user_metadata.avatar_path, user.id)
   const consent = typeof user.user_metadata.consent_at === "string" ? Date.parse(user.user_metadata.consent_at) : NaN
+  const ageConsent = typeof user.user_metadata.age_confirmed_at === "string"
+    ? Date.parse(user.user_metadata.age_confirmed_at)
+    : NaN
   const contact = values.contact as { name?: string; phone?: string } | null | undefined
   const consentimentos = lerConsentimentos(values)
   const sharing = consentimentos.checkin.aceito
@@ -62,6 +72,33 @@ export default function Profile() {
   const theme = typeof values.theme === "string" && Object.hasOwn(themes, values.theme)
     ? values.theme as ThemeName
     : "punk"
+
+  useFocusEffect(useCallback(() => {
+    let focused = true
+    let refreshing = false
+    async function refreshSession() {
+      if (!focused || refreshing) return
+      refreshing = true
+      try {
+        const { data, error } = await client().auth.refreshSession()
+        if (error) throw error
+        if (!data.session) throw new Error("Nenhuma sessão ativa.")
+        if (focused) setSessionNotice("")
+      } catch {
+        if (focused) setSessionNotice("Não foi possível renovar a sessão. Verifique a conexão e tente novamente.")
+      } finally {
+        refreshing = false
+      }
+    }
+    void refreshSession()
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") void refreshSession()
+    })
+    return () => {
+      focused = false
+      subscription.remove()
+    }
+  }, []))
 
   useEffect(() => {
     let canceled = false
@@ -89,7 +126,13 @@ export default function Profile() {
 
   function open(section: Panel) {
     setNotice("")
-    if (section === "account") setDraftName(name)
+    if (section === "account") {
+      setDraftName(name)
+      setEmailDraft("")
+      setCurrentPassword("")
+      setNewPassword("")
+      setConfirmPassword("")
+    }
     if (section === "safety") {
       setContactName(contact?.name ?? "")
       setPhone(contact?.phone ?? "")
@@ -200,6 +243,52 @@ export default function Profile() {
     })
   }
 
+  function changeEmail() {
+    void action.run(async () => {
+      const email = emailDraft.trim().toLowerCase()
+      validateEmail(email)
+      if (email === user.email)
+        throw new Error("Informe um e-mail diferente do atual.")
+      const { data, error } = await client().auth.updateUser({ email })
+      fail(error)
+      setEmailDraft("")
+      const pendingEmail = data.user?.new_email
+      if (pendingEmail) {
+        setNotice(`Confirme a alteração pelo link enviado para ${pendingEmail}.`)
+      } else if (data.user?.email?.toLowerCase() === email) {
+        setNotice(`E-mail atualizado para ${email}.`)
+      } else {
+        setNotice("Solicitação enviada. Siga as instruções de confirmação enviadas por e-mail.")
+      }
+    })
+  }
+
+  function changePassword() {
+    void action.run(async () => {
+      if (!user.email) throw new Error("Não foi possível identificar o e-mail da conta.")
+      validatePassword(newPassword)
+      if (newPassword !== confirmPassword)
+        throw new Error("A confirmação da nova senha não confere.")
+      const auth = client().auth
+      const { error: identityError } = await auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      })
+      if (identityError)
+        throw new Error("Senha atual incorreta ou não foi possível confirmar sua identidade.")
+      fail((await auth.updateUser({ password: newPassword })).error)
+      setCurrentPassword("")
+      setNewPassword("")
+      setConfirmPassword("")
+      const { error: signOutError } = await auth.signOut({ scope: "others" })
+      if (signOutError) {
+        setNotice("A senha foi alterada, mas não foi possível encerrar as outras sessões.")
+        throw new Error("A senha foi alterada, mas outras sessões podem continuar ativas.")
+      }
+      setNotice("Senha alterada. As outras sessões foram encerradas.")
+    })
+  }
+
   function deleteConversations() {
     confirmDelete("Apagar todas as conversas?", "A exclusão do histórico é permanente.", "Apagar conversas", () =>
       void action.run(async () => {
@@ -213,13 +302,18 @@ export default function Profile() {
   }
 
   function deleteAccount() {
-    confirmDelete("Excluir conta e dados?", "Esta ação apaga permanentemente os dados da sua conta no Cultiva.", "Excluir conta", () =>
+    confirmDelete("Excluir conta e dados?", "Esta ação apaga permanentemente sua conta e seus registros no Cultiva, o histórico de chat no servidor da IA e a foto de perfil, além de cancelar os lembretes deste aparelho. Se a limpeza do histórico da IA falhar, a exclusão será interrompida.", "Excluir conta", () =>
       void action.run(async () => {
         await clearReminders()
-        await apagarHistoricoDaIA(user.id).catch(() => undefined)
         const photoPath = ownProfilePhotoPath(user.user_metadata.avatar_path, user.id)
-        if (photoPath) fail((await client().storage.from("profile-photos").remove([photoPath])).error)
-        fail((await client().rpc("delete_my_account")).error)
+        await deleteAccountAfterAiCleanup(
+          () => apagarHistoricoDaIA(user.id),
+          async () => {
+            if (photoPath)
+              fail((await client().storage.from("profile-photos").remove([photoPath])).error)
+          },
+          async () => fail((await client().rpc("delete_my_account")).error),
+        )
         fail((await client().auth.signOut({ scope: "local" })).error)
       }),
     )
@@ -228,6 +322,7 @@ export default function Profile() {
   function status() {
     return <>
       <Status {...action} />
+      {!!sessionNotice && <Copy muted label={sessionNotice} />}
       {!!notice && <Copy muted label={notice} />}
     </>
   }
@@ -283,7 +378,22 @@ export default function Profile() {
         <ProfileSheet title={headings[panel]} close={() => { if (!action.busy) setPanel(undefined) }}>
           {panel === "account" && (
             <>
-              <Copy muted label={user.email ?? ""} />
+              <Copy heading label="E-mail e senha" />
+              <Copy muted label={"E-mail atual: " + (user.email ?? "")} />
+              {!!user.new_email && <Copy label={`Confirmação pendente para ${user.new_email}. Conclua a alteração pelo link enviado por e-mail.`} />}
+              <Field label="Novo e-mail" value={emailDraft} onChangeText={setEmailDraft}
+                keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
+              <Button label="Alterar e-mail" icon="check" disabled={action.busy} onPress={changeEmail} />
+              <Copy muted label="A alteração só será concluída após a confirmação enviada pelo Supabase." />
+              <Field label="Senha atual" value={currentPassword} onChangeText={setCurrentPassword}
+                secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" />
+              <Field label="Nova senha" value={newPassword} onChangeText={setNewPassword}
+                secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" />
+              <Copy muted label="Use pelo menos 6 caracteres." />
+              <Field label="Confirmar nova senha" value={confirmPassword} onChangeText={setConfirmPassword}
+                secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" />
+              <Button label="Alterar senha" icon="check" disabled={action.busy} onPress={changePassword} />
+              <Copy heading label="Perfil" />
               <Button label={photoPath ? "Trocar foto de perfil" : "Adicionar foto de perfil"} icon="user"
                 disabled={action.busy} onPress={chooseProfilePhoto} />
               {!!photoPath && <Button label="Remover foto de perfil" icon="trash" selected={false}
@@ -332,7 +442,8 @@ export default function Profile() {
               <ProfileSection>
                 <Copy heading label="Consentimento e compartilhamento" />
                 {Number.isFinite(consent) && <Copy muted label={"Aceite no cadastro em " + consentFormat.format(consent)} />}
-                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a uma IA externa, de outra empresa e fora do Brasil, só durante a sessão. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
+                {Number.isFinite(ageConsent) && <Copy muted label={"Declaração de 18 anos ou mais em " + consentFormat.format(ageConsent)} />}
+                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se esse servidor estiver fora do ar, o app pergunta se pode enviar as mensagens a um provedor externo, nos Estados Unidos, só durante a sessão. Se a opção de IA externa (DeepSeek) aparecer no menu do chat e você a escolher, suas mensagens são enviadas ao DeepSeek, uma empresa na China. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
                 <Copy muted label={`Versão do termo de consentimento: ${VERSAO_TERMO_IA}`} />
                 {ROTULOS_CONSENTIMENTO.map(({ chave, titulo }) => (
                   <SettingsToggle key={chave} label={titulo} enabled={consentimentos[chave].aceito}

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react"
-import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native"
+import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native"
 import { MotionPressable } from "./motion"
 import Svg, { Defs, Path, Pattern, Rect } from "./svg"
 import { AgentMenu, type MenuAction } from "./agent-workspace"
 import { chatAgents, localDay, type ChatAgent, type Message } from "./backend"
 import { ChatActionCard } from "./chat-action-card"
-import type { ChatAction } from "./chat-actions"
+import { pendingRequests, type ChatActionRequest, type ChatActionTarget } from "./chat-action-flow"
+import type { ChatUndo } from "./chat-action-storage"
 import { Icon, type IconName } from "./icons"
 import { useAccount } from "./session"
 import { AgentMonogram } from "./today-art"
-import { Button, Status, tones, usePalette } from "./ui"
+import { Button, Copy, Row, Status, tones, usePalette } from "./ui"
 import { ChatMarkdown } from "./chat-markdown"
 import { ChatSources } from "./chat-sources"
 import { chatsIndicados, conversaLonga } from "./chat-response"
@@ -91,7 +92,7 @@ function Aguardando({ color }: { color: string }) {
   return <Text style={[styles.loadingText, { color }]}>Aguardando resposta… {segundos} s</Text>
 }
 
-export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onAction, onRedirect, unavailable, statusNotice, modelo }: {
+export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onActions, actionRecords, actionErrors, undoItems, onUndo, unavailable, statusNotice, active, onRedirect, modelo }: {
   saveNote: (message: Message, text: string) => void
   agent: ChatAgent
   messages?: Message[]
@@ -102,12 +103,17 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   send: () => void
   retry: () => void
   refresh: () => void
-  onAction: (messageId: string, index: number, action: ChatAction) => void
-  onRedirect: (target: ChatAgent, message: string) => void
+  onActions: (messageId: string, requests: ChatActionRequest[]) => void
+  actionRecords: Record<string, ChatActionTarget>
+  actionErrors: Record<string, string>
+  undoItems: ChatUndo[]
+  onUndo: (item: ChatUndo) => void
   actions: MenuAction[]
   unavailable?: boolean
   statusNotice?: AvisoStatusIa
-  modelo: "cultiva" | "externo"
+  active: boolean
+  onRedirect: (target: ChatAgent, message: string) => void
+  modelo?: "cultiva" | "externo"
 }) {
   const colors = usePalette()
   const user = useAccount()
@@ -115,9 +121,11 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   const [selectedMessage, setSelectedMessage] = useState<{ item: Message; text: string }>()
   const [started, setStarted] = useState(false)
   const [composerFocused, setComposerFocused] = useState(false)
+  const [editingAction, setEditingAction] = useState<string>()
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const history = useRef<FlatList<Message>>(null)
   const pinned = useRef(true)
+  const initialScrollPending = useRef(true)
   const firstName = typeof user.user_metadata.name === "string"
     ? user.user_metadata.name.trim().split(/\s+/)[0]
     : ""
@@ -141,10 +149,23 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   }
 
   function keepEndVisible() {
-    if (pinned.current && messages?.length) requestAnimationFrame(() => {
-      if (pinned.current) history.current?.scrollToEnd({ animated: false })
-    })
+    if ((initialScrollPending.current || pinned.current) && messages?.length) {
+      requestAnimationFrame(() => {
+        if (!initialScrollPending.current && !pinned.current) return
+        history.current?.scrollToEnd({ animated: false })
+        initialScrollPending.current = false
+        pinned.current = true
+      })
+    }
   }
+
+  useEffect(() => {
+    if (!active) {
+      initialScrollPending.current = true
+      return
+    }
+    if (messages?.length) keepEndVisible()
+  }, [active, messages?.length])
 
   return (
     <View style={styles.chat}>
@@ -176,6 +197,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
             const previous = messages?.[index - 1]
             const newDay = !previous || localDay(new Date(previous.created_at)) !== day
             const assistant = item.role === "assistant"
+            const requests = assistant ? pendingRequests(item, actionRecords) : []
             const { texto: body, fontes } = assistant ? separarFontes(item.content) : { texto: item.content, fontes: [] }
             return (
               <View style={styles.messageGroup}>
@@ -198,12 +220,15 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
                           variant="highlight" onPress={() => onRedirect(destino, pergunta)} />
                       )
                     })}
-                    {assistant && item.actions?.map((proposal, actionIndex) =>
-                      proposal.decisao === "confirmada" || proposal.decisao === "ignorada" ? null : (
-                        <ChatActionCard key={actionIndex} proposal={proposal} busy={busy}
-                          onConfirm={updated => onAction(item.id, actionIndex, { ...updated, decisao: "processando" })}
-                          onIgnore={() => onAction(item.id, actionIndex, { ...proposal, decisao: "ignorada" })} />
-                      ))}
+                    {requests.map(request => {
+                      const key = item.id + ":" + request.index
+                      return <ChatActionCard key={key} proposal={request.proposal} target={request.expected} busy={busy} failure={actionErrors[key]}
+                        editing={editingAction === key} setEditing={value => setEditingAction(value ? key : undefined)}
+                        onConfirm={proposal => onActions(item.id, [{ ...request, proposal }])}
+                        onIgnore={() => onActions(item.id, [{ ...request, decision: "ignore" }])} />
+                    })}
+                    {requests.length > 1 && !requests.some(request => editingAction === item.id + ":" + request.index) &&
+                      <Button label="Confirmar todas" disabled={busy} onPress={() => onActions(item.id, requests)} />}
                     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
                       <Text style={[styles.timestamp, { color: assistant ? colors.muted : tones.onAction }]}>{timeLabel.format(date)}</Text>
                       {!!body && <Pressable accessibilityRole="button" accessibilityLabel="Ações da mensagem"
@@ -273,6 +298,13 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
           )}
         />
       </View>
+      {!!undoItems.length && <ScrollView style={[styles.undo, { backgroundColor: colors.surface }]}
+        contentContainerStyle={styles.undoContent} keyboardShouldPersistTaps="handled" accessibilityLiveRegion="polite">
+        {undoItems.map(item => <Row key={item.messageId + ":" + item.index}>
+          <Copy label={item.label + " · ação concluída"} />
+          <Button label="Desfazer" variant="highlight" disabled={busy} onPress={() => onUndo(item)} />
+        </Row>)}
+      </ScrollView>}
       <View style={styles.composer}>
         <Pressable accessibilityRole="button" accessibilityLabel="Mais ações" accessibilityState={{ expanded: menu }}
           onPress={() => { Keyboard.dismiss(); setMenu(true) }}
@@ -357,6 +389,8 @@ const styles = StyleSheet.create({
   loading: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   loadingText: { color: tones.onCanvas, fontSize: 13 },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 6 },
+  undo: { flexGrow: 0, borderRadius: 10, maxHeight: 120 },
+  undoContent: { padding: 8, gap: 4 },
   actionButton: { width: 46, height: 46, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   input: { flex: 1, minHeight: 46, maxHeight: 108, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingTop: 11, paddingBottom: 9, fontSize: 16, textAlignVertical: "center" },
 })

@@ -5,7 +5,7 @@ import { chatAgents, type ChatAgent } from "./backend"
 import { Icon, type IconName } from "./icons"
 import { AgentMonogram } from "./today-art"
 import { MotionIn, MotionPressable, useMotionReduced } from "./motion"
-import { tones, usePalette } from "./ui"
+import { pageMaxWidth, tones, usePalette } from "./ui"
 
 const workspaceTabs = [
   { label: "Conversa", icon: "message" },
@@ -144,7 +144,7 @@ export function AgentWorkspace({ agent, tab, changeTab, back, screens, conversat
   }, [])
   return (
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: colors.paper }]} behavior="padding">
-      <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
+      <SafeAreaView edges={["top", "left", "right"]} style={[styles.screen, Platform.OS === "web" && styles.webContent]}>
         <MotionIn style={styles.heading} distance={10}>
           <MotionPressable accessibilityRole="button" accessibilityLabel="Voltar aos agentes" onPress={() => {
             Keyboard.dismiss()
@@ -214,6 +214,7 @@ export function AgentWorkspace({ agent, tab, changeTab, back, screens, conversat
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  webContent: { width: "100%", maxWidth: pageMaxWidth, alignSelf: "center" },
   heading: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 7 },
   iconButton: { width: 44, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   back: { transform: [{ rotate: "180deg" }] },
@@ -228,7 +229,7 @@ const styles = StyleSheet.create({
   indicatorTrack: { position: "absolute", left: 0, bottom: 0, alignItems: "center" },
   indicator: { width: "68%", maxWidth: 58, height: 2, borderRadius: 1 },
   inactiveScreen: { opacity: 0 },
-  tools: { alignSelf: "center", width: "100%", maxWidth: 720, padding: 14, paddingBottom: 32, gap: 12 },
+  tools: { alignSelf: "center", width: "100%", maxWidth: pageMaxWidth, padding: 14, paddingBottom: 32, gap: 12 },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#10151090" },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingTop: 8 },
   sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },

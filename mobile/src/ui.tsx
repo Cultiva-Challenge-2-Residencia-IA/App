@@ -76,6 +76,7 @@ export const themes = {
 }
 export const Palette = createContext(themes.punk)
 export const usePalette = () => useContext(Palette)
+export const pageMaxWidth = 720
 
 export function CultivaBrand() {
   const color = usePalette()
@@ -328,7 +329,7 @@ const style = StyleSheet.create({
     paddingBottom: 36,
     gap: 20,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: pageMaxWidth,
     alignSelf: "center",
   },
   pageHeader: { gap: 4, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth },

@@ -57,7 +57,7 @@ function pedirConsentimento() {
   return new Promise<boolean>(resolve =>
     Alert.alert(
       "IA indisponível no momento",
-      "O computador que roda a IA do Cultiva está fora do ar. Posso enviar suas mensagens e documentos a uma IA externa, de outra empresa e fora do Brasil, durante esta sessão do app.\n\nSe você não autorizar, não consigo responder agora. Tente de novo quando a IA voltar.",
+      "O computador que roda a IA do Cultiva está fora do ar. Posso enviar suas mensagens e documentos a uma IA externa (Groq, um provedor nos Estados Unidos), durante esta sessão do app.\n\nSe você não autorizar, não consigo responder agora. Tente de novo quando a IA voltar.",
       [
         { text: "Não enviar", style: "cancel", onPress: () => resolve(false) },
         { text: "Enviar à IA externa nesta sessão", onPress: () => resolve(true) },

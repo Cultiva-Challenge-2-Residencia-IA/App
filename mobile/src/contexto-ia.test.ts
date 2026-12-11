@@ -54,6 +54,9 @@ describe("montarContextoIA", () => {
 
     expect(contexto?.nutricao?.refeicoes).toEqual([{ id: "meal-1", nome: "Jantar" }])
     expect(contexto?.nutricao?.registros).toEqual(["Jantar: Realizada"])
+    expect(contexto?.nutricao?.registros_itens).toEqual([
+      { id: "meal-log-1", texto: "Jantar: Realizada", data: "2026-12-10" },
+    ])
     expect(contexto?.checkin).toBeUndefined()
     expect(contexto?.treino).toBeUndefined()
     expect(contexto?.estudos).toBeUndefined()
@@ -86,6 +89,8 @@ describe("montarContextoIA", () => {
     expect(contexto?.estudos).toEqual({
       materias: ["Cálculo"],
       tarefas_proximas: ["Estudos (2026-12-11)"],
+      materias_itens: [{ id: "subject-1", texto: "Cálculo", data: "2026-12-10" }],
+      tarefas_itens: [{ id: "task-0", texto: "Estudos", data: "2026-12-11" }],
     })
   })
 
@@ -113,6 +118,44 @@ describe("montarContextoIA", () => {
     expect(contexto?.checkin?.prioridade).toHaveLength(CONTEXTO_MAX_TEXTO)
     expect(contexto?.estudos?.tarefas_proximas).toHaveLength(CONTEXTO_MAX_ITENS)
     expect(contexto?.estudos?.tarefas_proximas[0].length).toBeLessThanOrEqual(CONTEXTO_MAX_TEXTO)
+    expect(contexto?.estudos?.tarefas_itens).toHaveLength(CONTEXTO_MAX_ITENS)
+    expect(contexto?.estudos?.tarefas_itens?.[0].texto).toHaveLength(CONTEXTO_MAX_TEXTO)
+  })
+
+  it("envia registros de água e só soma o check-in se ele também tiver consentimento", () => {
+    const nutricao = atualizarConsentimento(lerConsentimentos({}), "nutricao", true)
+    const entrada = {
+      checkins: [{ ...checkin, water_mode: "additional" as const, activity_date: "2026-12-10" }],
+      values: {},
+      events: [{
+        id: "registro-agua", type: "water.logged",
+        payload: { amount: 3, day: "2026-12-10" }, created_at: "2026-12-10T13:00:00Z",
+      }],
+      tasks: [],
+      today: "2026-12-10",
+    }
+    const contexto = montarContextoIA({ ...entrada, consentimentos: nutricao })
+    expect(contexto?.nutricao?.agua_hoje).toBe("3 copo(s) de 250 ml")
+    expect(contexto?.nutricao?.agua_itens).toEqual([{ id: "registro-agua", texto: "3 copo(s) de 250 ml", data: "2026-12-10" }])
+    const consentimentos = atualizarConsentimento(nutricao, "checkin", true)
+    expect(montarContextoIA({ ...entrada, consentimentos })?.nutricao?.agua_hoje).toBe("5 copo(s) de 250 ml")
+    expect(montarContextoIA({ ...entrada, consentimentos: lerConsentimentos({}) })).toBeUndefined()
+  })
+})
+
+describe("check-in no contexto", () => {
+  const consentimentos = atualizarConsentimento(lerConsentimentos({}), "checkin", true)
+  const montar = (checkins: (typeof checkin)[]) => montarContextoIA({
+    consentimentos, checkin: checkins[0], checkins, values: {}, events: [], tasks: [], today: "2026-12-10",
+  })
+
+  it("não envia o de outro dia", () => {
+    expect(montar([{ ...checkin, created_at: "2026-12-08T12:00:00Z" }])?.checkin).toBeUndefined()
+  })
+
+  it("envia o de hoje mesmo com um antigo antes na lista", () => {
+    const antigo = { ...checkin, id: "antigo", mood: 1, created_at: "2026-12-08T12:00:00Z" }
+    expect(montar([antigo, checkin])?.checkin).toMatchObject({ humor: "4/5" })
   })
 })
 

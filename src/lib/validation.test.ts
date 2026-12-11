@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
   detectRiskSignal,
   validateCheckIn,
+  validateAgeConsent,
+  validatePassword,
   validateRegistration,
 } from "./validation"
 
@@ -23,6 +25,20 @@ describe("registration validation", () => {
     expect(() =>
       validateRegistration("Ana", "ana@example.com", "123"),
     ).toThrow()
+  })
+
+  it("uses the same six-character minimum for password changes and recovery", () => {
+    expect(() => validatePassword("123456")).not.toThrow()
+    expect(() => validatePassword("12345")).toThrow(
+      "A senha precisa ter pelo menos 6 caracteres.",
+    )
+  })
+
+  it("requires an explicit declaration of adulthood", () => {
+    expect(() => validateAgeConsent(true)).not.toThrow()
+    expect(() => validateAgeConsent(false)).toThrow(
+      "Confirme que você tem 18 anos ou mais.",
+    )
   })
 })
 

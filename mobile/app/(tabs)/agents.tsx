@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
-import { Alert, Image, Platform, View } from "react-native"
+import { Alert, Image, View } from "react-native"
 import * as ImagePicker from "expo-image-picker"
 import * as DocumentPicker from "expo-document-picker"
 import * as Clipboard from "expo-clipboard"
@@ -36,12 +36,12 @@ import { montarContextoIA } from "../../src/contexto-ia"
 import { usePreferences } from "../../src/preferences"
 import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { tamanhoDe, tipoDe } from "../../src/arquivos"
-import { parseChatActions, type ChatAction } from "../../src/chat-actions"
+import { chatRetryWindowMs, parseChatActions } from "../../src/chat-actions"
+import { idRespostaChat } from "../../src/chat-action-contract"
+import { useChatActionControls } from "../../src/use-chat-actions"
 import { lerConsentimentos } from "../../src/consentimentos"
-import { readPlan } from "../../src/nutrition-data"
-import { setTaskReminder } from "../../src/reminders"
-import { textoDaResposta } from "../../src/chat-response"
-import { IaLocalIndisponivel, mensagemLimiteExterno } from "../../src/ia-core"
+import { textoDaResposta, type RespostaChatApp } from "../../src/chat-response"
+import { avisoStatusIa, consentiuGroqNaSessao, IaLocalIndisponivel, mensagemLimiteExterno, type AvisoStatusIa } from "../../src/ia-core"
 import type { MenuAction } from "../../src/agent-workspace"
 
 type Modelo = "cultiva" | "externo"
@@ -75,32 +75,55 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
   const action = useAction()
   const notebook = useNotebook()
   const { values, save } = usePreferences()
+  const consentimentos = lerConsentimentos(values)
+  const chatActions = useChatActionControls(messages, setMessages, action.run, values, consentimentos.nutricao.aceito, active)
   const user = useAccount()
   const [iaLocal, setIaLocal] = useState<boolean>()
   const modelo: Modelo = values.ia_modelo === "externo" ? "externo" : "cultiva"
+  const [temEscolha, setTemEscolha] = useState(false)
+  const iaExterna = useRef<string>(undefined)
+  const [groqConsent, setGroqConsent] = useState(() => consentiuGroqNaSessao(user.id))
+  const [iaNotice, setIaNotice] = useState<AvisoStatusIa>()
+  const lastIaStatus = useRef<boolean | undefined>(undefined)
   async function load() {
     const messages = await rows<Message>("messages", { column: "agent", value: agent })
-    setMessages(messages.reverse().map(message => ({
+    const loaded = messages.reverse().map(message => ({
       ...message,
       actions: parseChatActions(message.actions),
-    })))
+    }))
+    setMessages(loaded)
+    await chatActions.refreshTargets(loaded)
   }
   useFocusEffect(
     useCallback(() => {
       void action.run(load)
     }, [agent]),
   )
-  // Disponibilidade da IA do Cultiva, para o menu mostrar a opção esmaecida quando ela estiver fora.
+  async function consultarStatus() {
+    try {
+      const status = await chamarIA<{ ia_local: boolean; ia_externa?: string }>("/chat/status", undefined, { metodo: "GET", timeoutMs: 8_000 })
+      if (typeof status?.ia_local !== "boolean") return undefined
+      iaExterna.current = status.ia_externa ?? ""
+      setTemEscolha(status.ia_externa === "deepseek")
+      setIaLocal(status.ia_local)
+      return status
+    } catch {
+      // A consulta de status é auxiliar e não deve interromper o chat.
+      return undefined
+    }
+  }
+
+  // Disponibilidade da IA do Cultiva e do provedor externo; sem escolha de modelo, o aviso da reserva.
   useFocusEffect(useCallback(() => {
     if (!active || !chatPath[agent]) return
     let polling = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = async () => {
-      try {
-        const status = await chamarIA<{ ia_local: boolean }>("/chat/status", undefined, { metodo: "GET", timeoutMs: 8_000 })
-        if (polling && typeof status?.ia_local === "boolean") setIaLocal(status.ia_local)
-      } catch {
-        // A consulta de status é auxiliar e não deve interromper o chat.
+      const status = await consultarStatus()
+      if (polling && status && status.ia_externa !== "deepseek" && consentiuGroqNaSessao(user.id)) {
+        const previous = lastIaStatus.current
+        lastIaStatus.current = status.ia_local
+        setIaNotice(avisoStatusIa(status.ia_local, previous))
       }
       if (polling) timer = setTimeout(() => void check(), 45_000)
     }
@@ -109,7 +132,7 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
       polling = false
       if (timer) clearTimeout(timer)
     }
-  }, [active, agent]))
+  }, [active, agent, groqConsent]))
 
   function escolherModelo(escolhido: Modelo) {
     if (escolhido === "cultiva" && iaLocal === false) {
@@ -150,7 +173,7 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
       rows<Task>("tasks"),
     ])
     const contexto = montarContextoIA({
-      consentimentos: lerConsentimentos(values),
+      consentimentos,
       checkins,
       values,
       events,
@@ -160,40 +183,44 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
     })
     const path = chatPath[agent]
     if (!path) throw new Error("Este chat ainda está em desenvolvimento.")
-    type Resposta = {
-      texto: string
-      citacoes?: string[]
-      acoes?: unknown
-      areas?: unknown
-      modo_sincronizacao?: unknown
-      redirecionamento?: unknown
-      contexto_campos_entregues?: unknown
+    const pedido = {
+      conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content,
+      compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}),
     }
-    let data: Resposta
-    try {
-      data = await chamarIA<Resposta>(
-        "/chat/" + path,
-        { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, modelo,
-          permitir_externo: modelo === "externo", compartilhar_texto: values.share_conversations === true,
-          ...(contexto ? { contexto } : {}) },
-        { timeoutMs: timeouts.chat },
-      )
-    } catch (erro) {
-      // Nada vai para fora sem a pessoa escolher a IA externa no menu.
-      if (!(erro instanceof IaLocalIndisponivel)) throw erro
-      if (erro.limiteExterno) throw new Error(mensagemLimiteExterno)
-      setIaLocal(modelo === "cultiva" ? false : iaLocal)
-      throw new Error(modelo === "cultiva"
-        ? "A IA do Cultiva está indisponível agora. Toque no + para usar a IA externa, ou aguarde e tente de novo."
-        : "A IA externa está indisponível agora. Aguarde e tente de novo.")
+    // Sem o provedor no servidor, não há escolha: vale a reserva externa, com o aviso e o aceite na sessão.
+    const comEscolha = (iaExterna.current ?? (await consultarStatus())?.ia_externa) === "deepseek"
+    let data: RespostaChatApp
+    if (comEscolha) {
+      try {
+        data = await chamarIA<RespostaChatApp>("/chat/" + path,
+          { ...pedido, modelo, permitir_externo: modelo === "externo" }, { timeoutMs: timeouts.chat })
+      } catch (erro) {
+        // Nada vai para fora sem a pessoa escolher a IA externa no menu.
+        if (!(erro instanceof IaLocalIndisponivel)) throw erro
+        if (erro.limiteExterno) throw new Error(mensagemLimiteExterno)
+        if (modelo === "cultiva") setIaLocal(false)
+        throw new Error(modelo === "cultiva"
+          ? "A IA do Cultiva está indisponível agora. Toque no + para usar a IA externa, ou aguarde e tente de novo."
+          : "A IA externa está indisponível agora. Aguarde e tente de novo.")
+      }
+    } else {
+      try {
+        data = await comConsentimento(permitirExterno => chamarIA<RespostaChatApp>("/chat/" + path,
+          { ...pedido, permitir_externo: permitirExterno }, { timeoutMs: timeouts.chat }),
+          "chat", () => setGroqConsent(true))
+      } finally {
+        if (consentiuGroqNaSessao(sessao.user.id)) setGroqConsent(true)
+      }
     }
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
-    const acoes = parseChatActions(data.acoes)
+    const acoes = parseChatActions(data.acoes, true)
+    const responseId = acoes.length ? idRespostaChat(data.resposta_id) : undefined
     const { error: saveError } = await database.from("messages").upsert({
       agent,
       role: "assistant",
       content: comFontes(textoDaResposta(agent, data), data.citacoes),
       actions: acoes,
+      ...(responseId ? { action_response_id: responseId } : {}),
       model: "cultiva-backend",
       in_reply_to: id,
     }, { onConflict: "in_reply_to", ignoreDuplicates: true })
@@ -232,86 +259,18 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
   }
 
   const last = messages?.at(-1)
-  async function saveActions(messageId: string, actions: ChatAction[]) {
-    await put("messages", { actions }, messageId)
-    setMessages(current => current?.map(message =>
-      message.id === messageId ? { ...message, actions } : message))
-  }
-  async function executeAction(proposal: ChatAction, operationId: string) {
-    if (proposal.tipo === "tarefa.criar") {
-      const { label, due_date, due_time, category } = proposal.argumentos
-      const { error } = await client().from("tasks").upsert({
-        id: operationId, label, due_date, due_time: due_time ?? null, category,
-      }, { onConflict: "id" })
-      fail(error)
-      if (due_time && Platform.OS !== "web") {
-        const reminderDate = new Date(due_date + "T" + due_time + ":00")
-        if (reminderDate.getTime() > Date.now())
-          await setTaskReminder(operationId, label, reminderDate)
-      }
-      return
-    }
-
-    if (proposal.tipo === "agua.registrar") {
-      const { error } = await client().from("events").upsert({
-        id: operationId,
-        type: "water.logged",
-        payload: { amount: proposal.argumentos.amount, source: "agent-chat", day: localDay() },
-      }, { onConflict: "id" })
-      fail(error)
-      return
-    }
-
-    if (!lerConsentimentos(values).nutricao.aceito)
-      throw new Error("O consentimento de Nutrição foi revogado; a refeição não foi registrada.")
-    const plan = readPlan(values.nutrition_plan)
-    const meal = plan?.meals.find(item => item.id === proposal.argumentos.mealId)
-    if (!plan || !meal) throw new Error("A refeição não está no plano ativo. Atualize a conversa.")
-    const { error } = await client().from("events").upsert({
-      id: operationId,
-      type: "nutrition.meal.logged",
-      payload: {
-        planId: plan.id,
-        mealId: meal.id,
-        mealName: meal.name,
-        day: localDay(),
-        status: proposal.argumentos.status,
-        actual: "",
-      },
-    }, { onConflict: "id" })
-    fail(error)
-  }
-  function handleAction(messageId: string, index: number, proposed: ChatAction) {
-    void action.run(async () => {
-      const message = messages?.find(item => item.id === messageId)
-      const current = parseChatActions(message?.actions)[index]
-      if (!message || !current || current.decisao === "confirmada" || current.decisao === "ignorada")
-        throw new Error("Esta ação não está mais disponível. Atualize a conversa.")
-
-      if (proposed.decisao === "ignorada") {
-        const actions = parseChatActions(message.actions)
-        actions[index] = { ...current, decisao: "ignorada" }
-        await saveActions(messageId, actions)
-        return
-      }
-
-      const edited = parseChatActions([proposed])[0]
-      if (!edited) throw new Error("Revise os dados da ação antes de confirmar.")
-      const operationId = current.operationId ?? randomUUID()
-      const pendingAction = { ...edited, decisao: "processando" as const, operationId }
-      const actions = parseChatActions(message.actions)
-      actions[index] = pendingAction
-      await saveActions(messageId, actions)
-      await executeAction(pendingAction, operationId)
-      actions[index] = { ...pendingAction, decisao: "confirmada" }
-      await saveActions(messageId, actions)
-    })
-  }
   function send() {
     const content = draft.trim()
     if (!content) return
     void action.run(async () => {
-      if (pending.current?.content !== content) pending.current = { id: randomUUID(), content }
+      if (pending.current?.content !== content) {
+        const { data: recent, error } = await client().from("messages").select("id,content")
+          .eq("agent", agent).eq("role", "user")
+          .gte("created_at", new Date(Date.now() - chatRetryWindowMs).toISOString())
+          .order("created_at", { ascending: false }).limit(1).maybeSingle()
+        fail(error)
+        pending.current = { id: recent?.content === content ? recent.id : randomUUID(), content }
+      }
       const { id } = pending.current
       const { error } = await client().from("messages").upsert({ id, agent, role: "user", content },
         { onConflict: "id", ignoreDuplicates: true })
@@ -358,9 +317,11 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
   return (
     <AgentChatView
       agent={agent}
+      active={active}
       messages={messages}
       draft={draft}
-      modelo={modelo}
+      modelo={temEscolha ? modelo : undefined}
+      statusNotice={iaNotice}
       changeDraft={setDraft}
       busy={action.busy}
       unavailable={agent !== "geral" && chatInDevelopment.includes(agent)}
@@ -368,13 +329,17 @@ function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
       send={send}
       retry={() => { if (last?.role === "user") void action.run(() => reply(last.id)) }}
       refresh={() => void action.run(load)}
-      onAction={handleAction}
       onRedirect={redirecionar}
+      onActions={chatActions.decide}
+      actionRecords={chatActions.records}
+      actionErrors={chatActions.errors}
+      undoItems={chatActions.undo}
+      onUndo={chatActions.revert}
       saveNote={saveNote}
       actions={[
         { label: "Copiar conversa", icon: "note", run: () => void copyChat() },
         { label: "Nova conversa", icon: "message", run: novaConversa },
-        ...opcoesDeModelo,
+        ...(temEscolha ? opcoesDeModelo : []),
       ]}
     />
   )

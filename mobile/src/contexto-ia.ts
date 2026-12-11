@@ -1,8 +1,9 @@
 import type { CheckIn, Event, Task } from "./backend"
 import type { ConsentimentosIA } from "./consentimentos"
-import { hydrationOn } from "./hydration"
-import { activityDay } from "./local-date"
 import { latestMealLogs, mealStatus, readPlan } from "./nutrition-data"
+import type { ItemContextoChat } from "./chat-action-contract"
+import { activityDay, validDay } from "./local-date"
+import { hydrationOn } from "./hydration"
 
 export const CONTEXTO_MAX_TEXTO = 200
 export const CONTEXTO_MAX_ITENS = 20
@@ -19,14 +20,21 @@ export type ContextoDoAppIA = {
   nutricao?: {
     refeicoes: { id: string; nome: string }[]
     registros: string[]
+    registros_itens?: ItemContextoChat[]
+    agua_itens?: ItemContextoChat[]
+    agua_hoje?: string
+    tarefas_itens?: ItemContextoChat[]
   }
   treino?: {
     treino_ativo?: string
     progresso?: string
+    tarefas_itens?: ItemContextoChat[]
   }
   estudos?: {
     materias: string[]
     tarefas_proximas: string[]
+    materias_itens?: ItemContextoChat[]
+    tarefas_itens?: ItemContextoChat[]
   }
   data_local?: string
   tom?: "acolhedor" | "direto"
@@ -34,7 +42,8 @@ export type ContextoDoAppIA = {
 
 export type EntradaContextoIA = {
   consentimentos: ConsentimentosIA
-  checkins: CheckIn[]
+  checkin?: CheckIn
+  checkins?: CheckIn[]
   values: Record<string, unknown>
   events: Event[]
   tasks: Task[]
@@ -60,6 +69,13 @@ function cortarLista(itens: string[], maxItens = CONTEXTO_MAX_ITENS): string[] {
   return saida
 }
 
+function itemContexto(id: string, texto: string, data: string): ItemContextoChat[] {
+  const limpo = cortar(texto)
+  return limpo && id.length > 0 && id.length <= CONTEXTO_MAX_TEXTO && validDay(data)
+    ? [{ id, texto: limpo, data }]
+    : []
+}
+
 export function mapearTom(tomPreferido?: string): "acolhedor" | "direto" | undefined {
   if (tomPreferido === "Objetivo") return "direto"
   if (tomPreferido === "Acolhedor e direto") return "acolhedor"
@@ -67,9 +83,15 @@ export function mapearTom(tomPreferido?: string): "acolhedor" | "direto" | undef
 }
 
 export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | undefined {
-  const { consentimentos, checkins, values, events, tasks, today, tomPreferido } = entrada
+  const { consentimentos, values, events, tasks, today, tomPreferido } = entrada
+  const checkins = entrada.checkins ?? (entrada.checkin ? [entrada.checkin] : [])
   const contexto: ContextoDoAppIA = {}
   let temBloco = false
+  const tarefasItens = (categories: string[]) => tasks
+    .filter(task => !task.done && task.due_date >= today && categories.includes(task.category))
+    .sort((a, b) => a.due_date.localeCompare(b.due_date))
+    .flatMap(task => itemContexto(task.id, task.label, task.due_date))
+    .slice(0, CONTEXTO_MAX_ITENS)
 
   if (consentimentos.checkin.aceito) {
     // Só o dia de hoje: um check-in antigo não descreve como a pessoa está agora.
@@ -98,13 +120,20 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
       .slice(0, CONTEXTO_MAX_ITENS)
       .map(meal => ({ id: cortar(meal.id) ?? "", nome: cortar(meal.name) ?? "" }))
       .filter(meal => meal.id && meal.nome)
-    const registros = cortarLista(latestMealLogs(events)
-      .filter(log => log.day === today)
-      .map(log => `${log.mealName}: ${mealStatus[log.status] ?? log.status}`))
-    if (refeicoes.length || registros.length) {
-      contexto.nutricao = { refeicoes, registros }
-      temBloco = true
+    const registrosItens = latestMealLogs(events).filter(log => log.day === today)
+      .flatMap(log => itemContexto(log.id, `${log.mealName}: ${mealStatus[log.status]}`, log.day))
+      .slice(0, CONTEXTO_MAX_ITENS)
+    const agua = hydrationOn(today, consentimentos.checkin.aceito ? checkins : [], events)
+    const aguaItens = agua.additions
+      .flatMap(event => itemContexto(event.id, `${event.payload.amount} copo(s) de 250 ml`, today))
+      .slice(0, CONTEXTO_MAX_ITENS)
+    const tarefas = tarefasItens(["Nutrição"])
+    contexto.nutricao = {
+      refeicoes, registros: cortarLista(registrosItens.map(item => item.texto)),
+      registros_itens: registrosItens, agua_itens: aguaItens, agua_hoje: `${agua.cups} copo(s) de 250 ml`,
+      tarefas_itens: tarefas,
     }
+    temBloco = true
   }
 
   if (consentimentos.saude_fisica.aceito) {
@@ -122,25 +151,30 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
     const progresso = completed !== undefined && total !== undefined
       ? cortar(`${completed}/${total} concluídos`)
       : undefined
-    if (name || progresso) {
+    const tarefas = tarefasItens(["Saúde física", "Saúde Física", "Atividades"])
+    if (name || progresso || tarefas.length) {
       contexto.treino = {
         ...(name ? { treino_ativo: name } : {}),
         ...(progresso ? { progresso } : {}),
+        tarefas_itens: tarefas,
       }
       temBloco = true
     }
   }
 
   if (consentimentos.estudos.aceito) {
-    const materias = cortarLista(events
-      .filter(event => ["study.subject.created", "flashcard.created", "study.focus.completed"].includes(event.type))
-      .map(event => String(event.payload.topic ?? "").trim())
-      .filter(Boolean))
+    const assuntos = events.filter(event =>
+      ["study.subject.created", "flashcard.created", "study.focus.completed"].includes(event.type))
+    const materias = cortarLista(assuntos.map(event => String(event.payload.topic ?? "").trim()))
+    const materiasItens = assuntos.filter(event => event.type === "study.subject.created")
+      .flatMap(event => itemContexto(event.id, String(event.payload.topic ?? ""), activityDay(undefined, event.created_at)))
+      .slice(0, CONTEXTO_MAX_ITENS)
     const tarefas = cortarLista(tasks
       .filter(task => !task.done && task.due_date >= today && task.category === "Estudos")
       .map(task => `${task.label} (${task.due_date})`))
     if (materias.length || tarefas.length) {
-      contexto.estudos = { materias, tarefas_proximas: tarefas }
+      contexto.estudos = { materias, tarefas_proximas: tarefas,
+        materias_itens: materiasItens, tarefas_itens: tarefasItens(["Estudos"]) }
       temBloco = true
     }
   }

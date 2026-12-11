@@ -87,6 +87,7 @@ export type Message = {
   role: "user" | "assistant"
   content: string
   actions?: ChatAction[]
+  action_response_id?: string | null
   created_at: string
 }
 export type Event = {

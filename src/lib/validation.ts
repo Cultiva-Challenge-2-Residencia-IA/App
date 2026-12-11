@@ -1,3 +1,18 @@
+export function validateEmail(email: string) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    throw new Error("Informe um e-mail válido.")
+  }
+}
+
+export function validatePassword(password: string) {
+  if (password.length < 6)
+    throw new Error("A senha precisa ter pelo menos 6 caracteres.")
+}
+
+export function validateAgeConsent(accepted: boolean) {
+  if (!accepted) throw new Error("Confirme que você tem 18 anos ou mais.")
+}
+
 export function validateRegistration(
   name: string,
   email: string,
@@ -5,12 +20,8 @@ export function validateRegistration(
 ) {
   if (name.trim().length < 2) throw new Error("Informe seu nome completo.")
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    throw new Error("Informe um e-mail válido.")
-  }
-
-  if (password.length < 6)
-    throw new Error("A senha precisa ter pelo menos 6 caracteres.")
+  validateEmail(email)
+  validatePassword(password)
 }
 
 export function validateCheckIn(input: {
