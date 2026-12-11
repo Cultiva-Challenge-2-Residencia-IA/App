@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { atualizarConsentimento, lerConsentimentos } from "./consentimentos"
-import { CONTEXTO_MAX_ITENS, CONTEXTO_MAX_TEXTO, montarContextoIA } from "./contexto-ia"
+import { CONTEXTO_MAX_AGENDA, CONTEXTO_MAX_ITENS, CONTEXTO_MAX_TEXTO, montarContextoIA } from "./contexto-ia"
 
 const checkin = {
   id: "checkin-1",
@@ -184,5 +184,90 @@ describe("check-in no contexto", () => {
   it("envia o de hoje mesmo com um antigo na lista", () => {
     const antigo = { ...checkin, id: "antigo", mood: 1, created_at: "2026-12-08T12:00:00Z" }
     expect(montar([antigo, checkin])?.checkin).toMatchObject({ humor: "4/5", agua: "2 copos" })
+  })
+})
+
+describe("agenda de hoje no check-in", () => {
+  const tarefa = (id: string, label: string, due_date: string, due_time: string | null, done = false) => ({
+    id, label, category: "Pessoal", due_date, due_time, done, created_at: "2026-12-10T08:00:00Z",
+  })
+
+  it("envia só os compromissos pendentes de hoje, em ordem de horário, no consentimento do check-in", () => {
+    const consentimentos = atualizarConsentimento(lerConsentimentos({}), "checkin", true)
+    const contexto = montarContextoIA({
+      consentimentos,
+      checkins: [],
+      values: {},
+      events: [],
+      tasks: [
+        tarefa("t1", "Aula de inglês", "2026-12-11", "18:30:00"),
+        tarefa("t2", "Reunião", "2026-12-11", "14:00"),
+        tarefa("t3", "Comprar pão", "2026-12-11", null),
+        tarefa("t4", "Já feito", "2026-12-11", "09:00", true),
+        tarefa("t5", "Amanhã", "2026-12-12", "10:00"),
+      ],
+      today: "2026-12-11",
+    })
+    expect(contexto?.checkin?.agenda).toEqual(["14:00 Reunião", "18:30 Aula de inglês", "Comprar pão"])
+  })
+
+  it("não envia a agenda sem o consentimento do check-in", () => {
+    const contexto = montarContextoIA({
+      consentimentos: lerConsentimentos({}),
+      checkins: [],
+      values: {},
+      events: [],
+      tasks: [tarefa("t1", "Reunião", "2026-12-11", "14:00")],
+      today: "2026-12-11",
+      tomPreferido: "Objetivo",
+    })
+    expect(contexto?.checkin).toBeUndefined()
+  })
+})
+
+describe("hora local no contexto", () => {
+  it("envia a hora do aparelho junto da data, para a API não propor horário que já passou", () => {
+    const contexto = montarContextoIA({
+      consentimentos: lerConsentimentos({}),
+      checkins: [], values: {}, events: [], tasks: [],
+      today: "2026-12-11", tomPreferido: "Objetivo",
+      agora: new Date(2026, 11, 11, 7, 5),
+    })
+    expect(contexto?.data_local).toBe("2026-12-11")
+    expect(contexto?.hora_local).toBe("07:05")
+  })
+})
+
+describe("agenda do mês no check-in", () => {
+  const tarefa = (id: string, label: string, due_date: string, due_time: string | null, done = false) => ({
+    id, label, category: "Pessoal", due_date, due_time, done, created_at: "2026-12-10T08:00:00Z",
+  })
+
+  it("envia de amanhã até 30 dias, em ordem, sem tarefa feita nem fora do prazo", () => {
+    const contexto = montarContextoIA({
+      consentimentos: atualizarConsentimento(lerConsentimentos({}), "checkin", true),
+      checkins: [], values: {}, events: [],
+      tasks: [
+        tarefa("t1", "Dentista", "2027-01-05", "18:00:00"),
+        tarefa("t2", "Entrega do artigo", "2026-12-14", null),
+        tarefa("t3", "Aula", "2026-12-12", "09:00"),
+        tarefa("t4", "Hoje fica na agenda", "2026-12-11", "10:00"),
+        tarefa("t5", "Feita", "2026-12-13", "10:00", true),
+        tarefa("t6", "Longe demais", "2027-02-01", null),
+      ],
+      today: "2026-12-11",
+    })
+    expect(contexto?.checkin?.agenda).toEqual(["10:00 Hoje fica na agenda"])
+    expect(contexto?.checkin?.agenda_mes).toEqual([
+      "2026-12-12 09:00 Aula", "2026-12-14 Entrega do artigo", "2027-01-05 18:00 Dentista"])
+  })
+
+  it("limita a 60 compromissos", () => {
+    const tasks = Array.from({ length: 70 }, (_, i) => tarefa(`t${i}`, `Tarefa ${i}`, "2026-12-20", null))
+    const contexto = montarContextoIA({
+      consentimentos: atualizarConsentimento(lerConsentimentos({}), "checkin", true),
+      checkins: [], values: {}, events: [], tasks, today: "2026-12-11",
+    })
+    expect(contexto?.checkin?.agenda_mes?.length).toBe(CONTEXTO_MAX_AGENDA)
   })
 })

@@ -7,6 +7,8 @@ import { hydrationOn } from "./hydration"
 
 export const CONTEXTO_MAX_TEXTO = 200
 export const CONTEXTO_MAX_ITENS = 20
+export const CONTEXTO_MAX_AGENDA = 60
+export const DIAS_DA_AGENDA = 30
 
 export type ContextoDoAppIA = {
   checkin?: {
@@ -16,6 +18,8 @@ export type ContextoDoAppIA = {
     agua?: string
     atividade?: string
     prioridade?: string
+    agenda?: string[]
+    agenda_mes?: string[]
   }
   nutricao?: {
     refeicoes: { id: string; nome: string }[]
@@ -38,6 +42,7 @@ export type ContextoDoAppIA = {
     minutos_foco?: number
   }
   data_local?: string
+  hora_local?: string
   tom?: "acolhedor" | "direto"
 }
 
@@ -49,6 +54,8 @@ export type EntradaContextoIA = {
   events: Event[]
   tasks: Task[]
   today: string
+  /** Hora local do aparelho (HH:MM); sem ela, a API não sabe o que já passou hoje. */
+  agora?: Date
   tomPreferido?: string
 }
 
@@ -109,6 +116,20 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
       if (atividade) bloco.atividade = atividade
       if (prioridade) bloco.prioridade = prioridade
     }
+    // Compromissos de hoje da Agenda (tarefas com data de hoje), no consentimento do check-in.
+    const agenda = cortarLista(tasks
+      .filter(task => !task.done && task.due_date === today)
+      .sort((a, b) => (a.due_time ?? "99:99").localeCompare(b.due_time ?? "99:99"))
+      .map(task => task.due_time ? `${task.due_time.slice(0, 5)} ${task.label}` : task.label))
+    if (agenda.length) bloco.agenda = agenda
+    // Planejamento: compromissos de amanhã até 30 dias à frente, no mesmo consentimento do check-in.
+    const limite = stepDay(today, DIAS_DA_AGENDA)
+    const agendaMes = cortarLista(tasks
+      .filter(task => !task.done && task.due_date > today && task.due_date <= limite)
+      .sort((a, b) => a.due_date.localeCompare(b.due_date) || (a.due_time ?? "99:99").localeCompare(b.due_time ?? "99:99"))
+      .map(task => [task.due_date, task.due_time?.slice(0, 5), task.label].filter(Boolean).join(" ")),
+      CONTEXTO_MAX_AGENDA)
+    if (agendaMes.length) bloco.agenda_mes = agendaMes
     if (Object.keys(bloco).length) {
       contexto.checkin = bloco
       temBloco = true
@@ -192,7 +213,11 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
   const tom = mapearTom(tomPreferido)
   if (tom) contexto.tom = tom
   const data = cortar(today)
-  if (data && (temBloco || tom)) contexto.data_local = data
+  if (data && (temBloco || tom)) {
+    contexto.data_local = data
+    const agora = entrada.agora ?? new Date()
+    contexto.hora_local = `${String(agora.getHours()).padStart(2, "0")}:${String(agora.getMinutes()).padStart(2, "0")}`
+  }
 
   return temBloco || tom ? contexto : undefined
 }

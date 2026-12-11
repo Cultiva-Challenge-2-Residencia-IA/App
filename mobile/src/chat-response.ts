@@ -24,6 +24,8 @@ const nomesDosRegistros: Record<string, string> = {
   "checkin.agua": "água de hoje",
   "checkin.atividade": "atividade de hoje",
   "checkin.prioridade": "prioridade de hoje",
+  "checkin.agenda": "agenda de hoje",
+  "checkin.agenda_mes": "agenda do mês",
   "nutricao.refeicoes": "plano alimentar",
   "nutricao.registros": "refeições de hoje",
   "treino.treino_ativo": "treino ativo",

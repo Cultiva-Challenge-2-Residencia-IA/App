@@ -28,11 +28,7 @@ const prompts: Record<ChatAgent, Suggestion[]> = {
     { label: "Preparar sessão", icon: "note", prompt: "Me ajude a organizar perguntas para minha próxima sessão." },
     { label: "Registrar atividade", icon: "activity", prompt: "Quero registrar uma atividade que fiz hoje." },
   ],
-  mental: [
-    { label: "Fazer uma pausa", icon: "heart", prompt: "Pode me acompanhar em uma breve pausa para refletir?" },
-    { label: "Organizar pensamentos", icon: "note", prompt: "Quero organizar o que estou pensando hoje." },
-    { label: "Preparar conversa", icon: "message", prompt: "Me ajude a reunir pontos que quero levar para uma conversa." },
-  ],
+  mental: [],
   study: [
     { label: "Planejar semana", icon: "calendar", prompt: "Me ajude a planejar minha semana de estudos." },
     { label: "Definir metas", icon: "check", prompt: "Quero definir metas realistas de estudo." },

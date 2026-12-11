@@ -535,7 +535,7 @@ function BotaoTexto({ label, disabled, onPress }: { label: string; disabled?: bo
 }
 
 export const ROTULOS_CONSENTIMENTO: { chave: ChaveConsentimento; titulo: string }[] = [
-  { chave: "checkin", titulo: "Compartilhar check-in do dia com agentes" },
+  { chave: "checkin", titulo: "Compartilhar check-in e agenda (até 30 dias) com agentes" },
   { chave: "nutricao", titulo: "Compartilhar plano e registros de Nutrição" },
   { chave: "saude_fisica", titulo: "Compartilhar treino ativo de Saúde Física" },
   { chave: "estudos", titulo: "Compartilhar matérias, tarefas e minutos de foco de Estudos" },

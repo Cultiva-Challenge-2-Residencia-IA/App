@@ -360,7 +360,7 @@ export default function Profile() {
           open={() => open("privacy")} />
         <SettingsRow icon="user" title="Perfil e rotina para a IA" description="Objetivos, alimentação, treino e estudos"
           open={() => open("onboarding")} />
-        <SettingsToggle label="Compartilhar check-in com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
+        <SettingsToggle label="Compartilhar check-in e agenda com agentes" enabled={sharing} disabled={action.busy} change={changeSharing} />
         <SettingsToggle label="Compartilhar conversas com a equipe" enabled={sharingChats} disabled={action.busy} change={changeSharingChats} />
       </ProfileSection>
 
@@ -443,7 +443,7 @@ export default function Profile() {
                 <Copy heading label="Consentimento e compartilhamento" />
                 {Number.isFinite(consent) && <Copy muted label={"Aceite no cadastro em " + consentFormat.format(consent)} />}
                 {Number.isFinite(ageConsent) && <Copy muted label={"Declaração de 18 anos ou mais em " + consentFormat.format(ageConsent)} />}
-                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se ele estiver fora do ar, o chat fica indisponível. Se a opção de IA externa (DeepSeek) aparecer no menu do chat e você a escolher, suas mensagens são enviadas ao DeepSeek, uma empresa na China. Fotos e documentos só vão ao DeepSeek se a IA do Cultiva estiver fora e você autorizar na hora. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA." />
+                <Copy label="Suas mensagens são processadas pela IA do Cultiva, no servidor da equipe. Se ele estiver fora do ar, o chat fica indisponível. Se a opção de IA externa (DeepSeek) aparecer no menu do chat e você a escolher, suas mensagens são enviadas ao DeepSeek, uma empresa na China. Fotos e documentos só vão ao DeepSeek se a IA do Cultiva estiver fora e você autorizar na hora. O contexto das áreas (check-in, Nutrição, Saúde Física e Estudos) só é enviado quando você autoriza abaixo, é efêmero e nunca fica salvo no servidor da IA. O check-in inclui a sua agenda: o título e o horário dos compromissos pendentes de hoje até 30 dias à frente, e a hora do seu aparelho, para o assistente planejar sem sugerir o que já passou. Com a IA externa, esse texto também vai ao DeepSeek, com e-mail, telefone e CPF mascarados, mas sem anonimizar o título dos compromissos." />
                 <Copy muted label={`Versão do termo de consentimento: ${VERSAO_TERMO_IA}`} />
                 {ROTULOS_CONSENTIMENTO.map(({ chave, titulo }) => (
                   <SettingsToggle key={chave} label={titulo} enabled={consentimentos[chave].aceito}
