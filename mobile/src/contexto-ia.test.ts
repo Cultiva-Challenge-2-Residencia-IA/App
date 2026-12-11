@@ -141,3 +141,19 @@ describe("montarContextoIA", () => {
     expect(montarContextoIA({ ...entrada, consentimentos: lerConsentimentos({}) })).toBeUndefined()
   })
 })
+
+describe("check-in no contexto", () => {
+  const consentimentos = atualizarConsentimento(lerConsentimentos({}), "checkin", true)
+  const montar = (checkins: (typeof checkin)[]) => montarContextoIA({
+    consentimentos, checkin: checkins[0], checkins, values: {}, events: [], tasks: [], today: "2026-12-10",
+  })
+
+  it("não envia o de outro dia", () => {
+    expect(montar([{ ...checkin, created_at: "2026-12-08T12:00:00Z" }])?.checkin).toBeUndefined()
+  })
+
+  it("envia o de hoje mesmo com um antigo antes na lista", () => {
+    const antigo = { ...checkin, id: "antigo", mood: 1, created_at: "2026-12-08T12:00:00Z" }
+    expect(montar([antigo, checkin])?.checkin).toMatchObject({ humor: "4/5" })
+  })
+})
