@@ -84,7 +84,8 @@ export function mapearTom(tomPreferido?: string): "acolhedor" | "direto" | undef
 }
 
 export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | undefined {
-  const { consentimentos, checkin, values, events, tasks, today, tomPreferido } = entrada
+  const { consentimentos, values, events, tasks, today, tomPreferido } = entrada
+  const checkins = entrada.checkins ?? (entrada.checkin ? [entrada.checkin] : [])
   const contexto: ContextoDoAppIA = {}
   let temBloco = false
   const tarefasItens = (categories: string[]) => tasks
@@ -93,16 +94,21 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
     .flatMap(task => itemContexto(task.id, task.label, task.due_date))
     .slice(0, CONTEXTO_MAX_ITENS)
 
-  if (consentimentos.checkin.aceito && checkin) {
+  if (consentimentos.checkin.aceito) {
+    // Só o dia de hoje: um check-in antigo não descreve como a pessoa está agora.
+    const checkin = checkins.find(item => activityDay(item.activity_date, item.created_at) === today)
+    const copos = hydrationOn(today, checkins, events).cups
     const bloco: NonNullable<ContextoDoAppIA["checkin"]> = {}
-    if (Number.isFinite(checkin.mood)) bloco.humor = cortar(`${checkin.mood}/5`)
-    if (Number.isFinite(checkin.energy)) bloco.energia = cortar(`${checkin.energy}/5`)
-    if (Number.isFinite(checkin.stress)) bloco.estresse = cortar(`${checkin.stress}/5`)
-    if (Number.isFinite(checkin.water) && checkin.water > 0) bloco.agua = cortar(`${checkin.water} copos`)
-    const atividade = cortar(checkin.activity)
-    const prioridade = cortar(checkin.priority)
-    if (atividade) bloco.atividade = atividade
-    if (prioridade) bloco.prioridade = prioridade
+    if (copos > 0) bloco.agua = cortar(`${copos} copos`)
+    if (checkin) {
+      if (Number.isFinite(checkin.mood)) bloco.humor = cortar(`${checkin.mood}/5`)
+      if (Number.isFinite(checkin.energy)) bloco.energia = cortar(`${checkin.energy}/5`)
+      if (Number.isFinite(checkin.stress)) bloco.estresse = cortar(`${checkin.stress}/5`)
+      const atividade = cortar(checkin.activity)
+      const prioridade = cortar(checkin.priority)
+      if (atividade) bloco.atividade = atividade
+      if (prioridade) bloco.prioridade = prioridade
+    }
     if (Object.keys(bloco).length) {
       contexto.checkin = bloco
       temBloco = true
@@ -118,7 +124,7 @@ export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | 
     const registrosItens = latestMealLogs(events).filter(log => log.day === today)
       .flatMap(log => itemContexto(log.id, `${log.mealName}: ${mealStatus[log.status]}`, log.day))
       .slice(0, CONTEXTO_MAX_ITENS)
-    const agua = hydrationOn(today, consentimentos.checkin.aceito ? entrada.checkins ?? (checkin ? [checkin] : []) : [], events)
+    const agua = hydrationOn(today, consentimentos.checkin.aceito ? checkins : [], events)
     const aguaItens = agua.additions
       .flatMap(event => itemContexto(event.id, `${event.payload.amount} copo(s) de 250 ml`, today))
       .slice(0, CONTEXTO_MAX_ITENS)
