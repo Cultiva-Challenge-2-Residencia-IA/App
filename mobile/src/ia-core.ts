@@ -176,11 +176,11 @@ export function avisoStatusIa(iaLocal: boolean, statusAnterior: boolean | undefi
 
 export type ContextoDaIa = "chat" | "documento"
 
-export const mensagemLimiteExterno = "O limite de uso do Groq foi atingido agora. Tente de novo em alguns segundos."
+export const mensagemLimiteExterno = "O limite de uso da IA externa foi atingido agora. Tente de novo em alguns segundos."
 
 export function mensagemSemIa(recusou: boolean, contexto: ContextoDaIa) {
   const motivo = recusou
-    ? "A IA do Cultiva está indisponível agora e você não autorizou o envio ao Groq."
+    ? "A IA do Cultiva está indisponível agora e você não autorizou o envio a uma IA externa."
     : "A IA do Cultiva está indisponível agora."
   if (contexto === "documento") return motivo + " Você pode preencher manualmente por enquanto."
   return motivo + (recusou ? " Tente de novo mais tarde ou autorize quando for pedido." : " Tente de novo mais tarde.")

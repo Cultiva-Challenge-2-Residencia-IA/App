@@ -22,7 +22,16 @@ function adjacentTab(index: number, displacement: number) {
   return workspaceTabs[index + (displacement < 0 ? 1 : -1)]?.label
 }
 
-export type MenuAction = { label: string; icon: IconName; run: () => void; disabled?: boolean }
+export type MenuAction = {
+  label: string
+  icon: IconName
+  run: () => void
+  disabled?: boolean
+  description?: string
+  selected?: boolean
+  /** Aparece esmaecido, mas responde ao toque (para explicar por que não está disponível). */
+  dimmed?: boolean
+}
 
 export function AgentMenu({ title, visible, close, actions }: {
   title: string
@@ -52,17 +61,24 @@ export function AgentMenu({ title, visible, close, actions }: {
             <Pressable
               key={action.label}
               accessibilityRole="button"
-              accessibilityState={{ disabled: action.disabled }}
+              accessibilityState={{ disabled: action.disabled || action.dimmed, selected: action.selected }}
               disabled={action.disabled}
               onPress={() => { close(); action.run() }}
               style={({ pressed }) => [
                 styles.sheetItem,
-                { borderTopColor: colors.line, backgroundColor: pressed ? colors.surface : colors.paper, opacity: action.disabled ? 0.5 : 1 },
+                { borderTopColor: colors.line, backgroundColor: pressed ? colors.surface : colors.paper, opacity: action.disabled || action.dimmed ? 0.5 : 1 },
               ]}
             >
               <Icon name={action.icon} color={colors.ink} size={21} />
-              <Text style={[styles.sheetLabel, { color: colors.ink }]}>{action.label}</Text>
-              <Icon name="arrow" color={colors.muted} size={17} />
+              {action.description ? (
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "700" }}>{action.label}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>{action.description}</Text>
+                </View>
+              ) : (
+                <Text style={[styles.sheetLabel, { color: colors.ink }]}>{action.label}</Text>
+              )}
+              <Icon name={action.selected ? "check" : "arrow"} color={action.selected ? colors.ink : colors.muted} size={17} />
             </Pressable>
           ))}
         </SafeAreaView>

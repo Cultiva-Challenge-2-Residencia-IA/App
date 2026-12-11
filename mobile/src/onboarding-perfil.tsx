@@ -75,6 +75,8 @@ export function OnboardingModal({ modo, onFechar, onSalvo }: {
   const [saude, setSaude] = useState(consentimentosIniciais.saude.aceito)
 
   const areas = areasComPerguntas(respostas.objetivos)
+  // Aba aberta na edição; se a área sair dos objetivos, volta para "objetivos".
+  const [abaEscolhida, setAba] = useState<"objetivos" | AreaPerguntas | "privacidade">("objetivos")
 
   function ir(proximo: Passo) {
     setPasso(proximo)
@@ -111,11 +113,21 @@ export function OnboardingModal({ modo, onFechar, onSalvo }: {
       consentimentos = atualizarConsentimento(consentimentos, "saude", saudeConsentida, agora)
       const perfil = montarPerfil(respostas, saudeConsentida, agora)
 
-      await definirConsentimentoMemoria(user.id, { memoria, saude: saudeConsentida })
+      const revogando = lerConsentimentos(values).memoria.aceito && !memoria
+      // A revogação da memória precisa chegar ao servidor; o restante não depende da IA para ser gravado.
+      if (revogando) await definirConsentimentoMemoria(user.id, { memoria, saude: saudeConsentida })
       await save("consentimentos_ia", consentimentos)
       await save("perfil", perfil)
-      if (memoria) await salvarPerfilIA(user.id, perfilParaApi(perfil, saudeConsentida))
-      onSalvo?.("Perfil e preferências salvos.")
+      let aviso = "Perfil e preferências salvos."
+      if (!revogando) {
+        try {
+          await definirConsentimentoMemoria(user.id, { memoria, saude: saudeConsentida })
+          if (memoria) await salvarPerfilIA(user.id, perfilParaApi(perfil, saudeConsentida))
+        } catch {
+          aviso = "Perfil salvo. A IA ainda não o recebeu; o app tenta de novo na próxima abertura."
+        }
+      }
+      onSalvo?.(aviso)
       onFechar()
     })
   }
@@ -134,16 +146,140 @@ export function OnboardingModal({ modo, onFechar, onSalvo }: {
     else personalizarDepois()
   }
 
+  function cartoesDeObjetivos() {
+    return OBJETIVOS.map(objetivo => (
+      <CartaoOpcao key={objetivo.chave} icone={objetivo.icone} titulo={objetivo.titulo}
+        marcado={respostas.objetivos.includes(objetivo.chave)}
+        onPress={() => alternarObjetivo(objetivo.chave)} />
+    ))
+  }
+
+  function perguntasDaArea(area: AreaPerguntas) {
+    return (
+      <>
+        {area === "alimentacao" && (
+          <>
+            <GrupoChips titulo="Qual é seu objetivo?" opcoes={OPCOES.objetivoAlimentar} unica
+              escolha={respostas.objetivoAlimentar} onChange={v => mudar("objetivoAlimentar", v)} placeholderOutro="Ex.: ter mais disposição à tarde" />
+            <GrupoChips titulo="Como você se alimenta?" opcoes={OPCOES.padraoAlimentar} unica
+              escolha={respostas.padraoAlimentar} onChange={v => mudar("padraoAlimentar", v)} placeholderOutro="Ex.: flexitariano" />
+            <GrupoChips titulo="Tem alguma restrição ou alergia?" opcoes={OPCOES.restricoes}
+              escolha={respostas.restricoes} onChange={v => mudar("restricoes", v)} placeholderOutro="Separe por vírgula. Ex.: soja, castanhas" />
+          </>
+        )}
+        {area === "fisico" && (
+          <>
+            <GrupoChips titulo="Qual é seu objetivo?" opcoes={OPCOES.objetivoTreino} unica
+              escolha={respostas.objetivoTreino} onChange={v => mudar("objetivoTreino", v)} placeholderOutro="Ex.: voltar a correr" />
+            <GrupoChips titulo="Quais atividades você pratica?" opcoes={OPCOES.atividades}
+              escolha={respostas.atividades} onChange={v => mudar("atividades", v)} placeholderOutro="Separe por vírgula. Ex.: yoga, dança" />
+            <ListaRadio titulo="Com que frequência?" opcoes={OPCOES.frequencia}
+              escolha={respostas.frequencia} onChange={v => mudar("frequencia", v)} />
+            <GrupoChips titulo="Alguma limitação física?" opcoes={OPCOES.limitacoes}
+              escolha={respostas.limitacoes} onChange={v => mudar("limitacoes", v)} placeholderOutro="Separe por vírgula. Ex.: tendinite no punho" />
+          </>
+        )}
+        {area === "estudos" && (
+          <GrupoChips titulo="Quando você costuma estudar?" opcoes={OPCOES.horariosEstudo}
+            escolha={respostas.horariosEstudo} onChange={v => mudar("horariosEstudo", v)} placeholderOutro="Ex.: 19h às 21h" />
+        )}
+      </>
+    )
+  }
+
+  function opcoesDePrivacidade() {
+    return (
+      <>
+        <View style={styles.lista}>
+          <CartaoOpcao titulo="Ativar memória dos agentes" marcado={memoria} disabled={action.busy}
+            descricao="Permite utilizar suas preferências para personalizar conversas futuras."
+            onPress={() => {
+              setMemoria(!memoria)
+              if (memoria) setSaude(false)
+            }} />
+          <CartaoOpcao titulo="Permitir o uso de informações de saúde" marcado={saude} disabled={action.busy}
+            descricao="Autoriza o tratamento de informações sensíveis de saúde para a finalidade informada. Liga também a memória."
+            onPress={() => {
+              setSaude(!saude)
+              if (!saude) setMemoria(true)
+            }} />
+        </View>
+        {saude && (
+          <CampoTexto rotulo="Condições de saúde (opcional, separe por vírgula)" valor={respostas.condicaoSaude}
+            onChange={v => mudar("condicaoSaude", v)} placeholder="Ex.: diabetes, hipertensão" />
+        )}
+      </>
+    )
+  }
+
+  /** Edição pelo Perfil: o que foi respondido, separado em abas. */
+  function telaDeEdicao() {
+    const abas: { chave: typeof abaEscolhida; nome: string }[] = [
+      { chave: "objetivos", nome: "Objetivos" },
+      ...areas.map(a => ({ chave: a, nome: AREAS[a].nome })),
+      { chave: "privacidade", nome: "Privacidade" },
+    ]
+    const aba = abas.some(item => item.chave === abaEscolhida) ? abaEscolhida : "objetivos"
+    return (
+      <View style={styles.body}>
+        <View style={styles.cabecalhoLinha}>
+          <View style={{ flex: 1 }}>
+            <Titulo texto="Editar perfil e rotina" apoio="Mude só o que quiser. As suas respostas atuais estão marcadas." />
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Fechar sem salvar" disabled={action.busy} onPress={onFechar}
+            style={({ pressed }) => [styles.iconeBotao, { opacity: pressed ? 0.6 : 1 }]}>
+            <Icon name="close" color={color.ink} size={20} />
+          </Pressable>
+        </View>
+        <View style={styles.chips} accessibilityRole="tablist">
+          {abas.map(item => {
+            const ativa = item.chave === aba
+            return (
+              <Pressable key={item.chave} accessibilityRole="tab" accessibilityState={{ selected: ativa }}
+                onPress={() => { setAba(item.chave); scroll.current?.scrollTo({ y: 0, animated: false }) }}
+                style={({ pressed }) => [styles.aba, {
+                  backgroundColor: ativa ? color.lime : color.surface,
+                  borderColor: ativa ? color.ink : color.line,
+                  opacity: pressed ? 0.6 : 1,
+                }]}>
+                <Text style={[styles.abaTexto, { color: ativa ? tones.onAction : color.ink }]}>{item.nome}</Text>
+              </Pressable>
+            )
+          })}
+        </View>
+        {aba === "objetivos" && <View style={styles.lista}>{cartoesDeObjetivos()}</View>}
+        {aba !== "objetivos" && aba !== "privacidade" && <View style={styles.lista}>{perguntasDaArea(aba)}</View>}
+        {aba === "privacidade" && opcoesDePrivacidade()}
+      </View>
+    )
+  }
+
   const area = passo.etapa === 2 ? areas[passo.area] : undefined
   const quantos = respostas.objetivos.length
+
+  if (modo === "editar") return (
+    <Modal visible transparent animationType={reduced ? "none" : "fade"} onRequestClose={() => { if (!action.busy) onFechar() }}>
+      <SafeAreaView style={[styles.overlay, { backgroundColor: tones.canvas }]}>
+        <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
+          <View accessibilityViewIsModal style={[styles.card, { backgroundColor: color.paper }]}>
+            {telaDeEdicao()}
+            <Status {...action} />
+            <View style={styles.acoes}>
+              <BotaoPrincipal label="Salvar alterações" disabled={!quantos || action.busy} onPress={salvar} />
+              <BotaoTexto label="Cancelar" disabled={action.busy} onPress={onFechar} />
+            </View>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  )
 
   return (
     <Modal visible transparent animationType={reduced ? "none" : "fade"} onRequestClose={fecharPeloSistema}>
       <SafeAreaView style={[styles.overlay, { backgroundColor: tones.canvas }]}>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
           <View accessibilityViewIsModal style={[styles.card, { backgroundColor: color.paper }]}>
-            <Cabecalho passo={passo} onVoltar={passo.etapa > 1 && !action.busy ? voltar : undefined}
-              onFechar={modo === "editar" && !action.busy ? onFechar : undefined} />
+            <Cabecalho passo={passo} onVoltar={passo.etapa > 1 && !action.busy ? voltar : undefined} />
 
             <MotionIn key={passo.etapa === 2 ? `2-${passo.area}` : passo.etapa} distance={6}>
               <View style={styles.body}>
@@ -152,11 +288,7 @@ export function OnboardingModal({ modo, onFechar, onSalvo }: {
                     <Titulo texto="O que você quer cultivar?"
                       apoio="Escolha seus objetivos. Vamos adaptar sua experiência ao que realmente importa para você." />
                     <View style={styles.lista}>
-                      {OBJETIVOS.map(objetivo => (
-                        <CartaoOpcao key={objetivo.chave} icone={objetivo.icone} titulo={objetivo.titulo}
-                          marcado={respostas.objetivos.includes(objetivo.chave)}
-                          onPress={() => alternarObjetivo(objetivo.chave)} />
-                      ))}
+                      {cartoesDeObjetivos()}
                     </View>
                   </>
                 )}
@@ -170,32 +302,7 @@ export function OnboardingModal({ modo, onFechar, onSalvo }: {
                         {AREAS[area].nome} · área {(passo as { area: number }).area + 1} de {areas.length}
                       </Text>
                     )}
-                    {area === "alimentacao" && (
-                      <>
-                        <GrupoChips titulo="Qual é seu objetivo?" opcoes={OPCOES.objetivoAlimentar} unica
-                          escolha={respostas.objetivoAlimentar} onChange={v => mudar("objetivoAlimentar", v)} placeholderOutro="Ex.: ter mais disposição à tarde" />
-                        <GrupoChips titulo="Como você se alimenta?" opcoes={OPCOES.padraoAlimentar} unica
-                          escolha={respostas.padraoAlimentar} onChange={v => mudar("padraoAlimentar", v)} placeholderOutro="Ex.: flexitariano" />
-                        <GrupoChips titulo="Tem alguma restrição ou alergia?" opcoes={OPCOES.restricoes}
-                          escolha={respostas.restricoes} onChange={v => mudar("restricoes", v)} placeholderOutro="Separe por vírgula. Ex.: soja, castanhas" />
-                      </>
-                    )}
-                    {area === "fisico" && (
-                      <>
-                        <GrupoChips titulo="Qual é seu objetivo?" opcoes={OPCOES.objetivoTreino} unica
-                          escolha={respostas.objetivoTreino} onChange={v => mudar("objetivoTreino", v)} placeholderOutro="Ex.: voltar a correr" />
-                        <GrupoChips titulo="Quais atividades você pratica?" opcoes={OPCOES.atividades}
-                          escolha={respostas.atividades} onChange={v => mudar("atividades", v)} placeholderOutro="Separe por vírgula. Ex.: yoga, dança" />
-                        <ListaRadio titulo="Com que frequência?" opcoes={OPCOES.frequencia}
-                          escolha={respostas.frequencia} onChange={v => mudar("frequencia", v)} />
-                        <GrupoChips titulo="Alguma limitação física?" opcoes={OPCOES.limitacoes}
-                          escolha={respostas.limitacoes} onChange={v => mudar("limitacoes", v)} placeholderOutro="Separe por vírgula. Ex.: tendinite no punho" />
-                      </>
-                    )}
-                    {area === "estudos" && (
-                      <GrupoChips titulo="Quando você costuma estudar?" opcoes={OPCOES.horariosEstudo}
-                        escolha={respostas.horariosEstudo} onChange={v => mudar("horariosEstudo", v)} placeholderOutro="Ex.: 19h às 21h" />
-                    )}
+                    {perguntasDaArea(area)}
                   </>
                 )}
 
@@ -204,24 +311,7 @@ export function OnboardingModal({ modo, onFechar, onSalvo }: {
                     <Icon name="shield" color={color.ink} size={28} />
                     <Titulo texto="Seus dados, suas escolhas."
                       apoio="Você decide quais informações os agentes podem utilizar." />
-                    <View style={styles.lista}>
-                      <CartaoOpcao titulo="Ativar memória dos agentes" marcado={memoria} disabled={action.busy}
-                        descricao="Permite utilizar suas preferências para personalizar conversas futuras."
-                        onPress={() => {
-                          setMemoria(!memoria)
-                          if (memoria) setSaude(false)
-                        }} />
-                      <CartaoOpcao titulo="Permitir o uso de informações de saúde" marcado={saude} disabled={action.busy}
-                        descricao="Autoriza o tratamento de informações sensíveis de saúde para a finalidade informada. Liga também a memória."
-                        onPress={() => {
-                          setSaude(!saude)
-                          if (!saude) setMemoria(true)
-                        }} />
-                    </View>
-                    {saude && (
-                      <CampoTexto rotulo="Condições de saúde (opcional, separe por vírgula)" valor={respostas.condicaoSaude}
-                        onChange={v => mudar("condicaoSaude", v)} placeholder="Ex.: diabetes, hipertensão" />
-                    )}
+                    {opcoesDePrivacidade()}
                     <Text style={[styles.rodape, { color: color.muted }]}>
                       Você poderá alterar suas permissões depois, em Perfil → Privacidade. O aplicativo continua disponível mesmo sem essas autorizações.
                     </Text>
@@ -239,11 +329,11 @@ export function OnboardingModal({ modo, onFechar, onSalvo }: {
               )}
               {passo.etapa === 2 && <BotaoPrincipal label="Continuar" disabled={action.busy} onPress={avancar} />}
               {passo.etapa === 3 && (
-                <BotaoPrincipal label={modo === "inicial" ? "Começar a utilizar o Cultiva" : "Salvar preferências"}
+                <BotaoPrincipal label="Começar a utilizar o Cultiva"
                   disabled={action.busy} onPress={salvar} />
               )}
               {passo.etapa === 1 && (
-                <BotaoTexto label={modo === "inicial" ? "Personalizar depois" : "Cancelar"} disabled={action.busy} onPress={personalizarDepois} />
+                <BotaoTexto label="Personalizar depois" disabled={action.busy} onPress={personalizarDepois} />
               )}
               {passo.etapa === 2 && <BotaoTexto label="Pular esta etapa" disabled={action.busy} onPress={avancar} />}
             </View>
@@ -454,6 +544,8 @@ export const ROTULOS_CONSENTIMENTO: { chave: ChaveConsentimento; titulo: string 
 ]
 
 const styles = StyleSheet.create({
+  aba: { minHeight: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  abaTexto: { fontSize: 14, fontWeight: "700" },
   overlay: { flex: 1 },
   scrollContent: { flexGrow: 1, justifyContent: "center", padding: 12 },
   card: { width: "100%", maxWidth: 560, alignSelf: "center", borderRadius: 22, padding: 18, gap: 18 },

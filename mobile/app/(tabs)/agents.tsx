@@ -17,6 +17,7 @@ import { useNotebook } from "../../src/notebook-data"
 import { AgentWorkspace, type WorkspaceTab } from "../../src/agent-workspace"
 import { randomUUID } from "expo-crypto"
 import {
+  remove,
   chatAgents,
   chatInDevelopment,
   client,
@@ -35,13 +36,15 @@ import { montarContextoIA } from "../../src/contexto-ia"
 import { usePreferences } from "../../src/preferences"
 import { apagarCopia, chamarIA, comConsentimento, comFontes, copiaLocal, conversaId, formatarRotulo, formulario, timeouts, type Rotulo } from "../../src/ia"
 import { tamanhoDe, tipoDe } from "../../src/arquivos"
-import { agendaDraft, type TaskDraft } from "../../src/agenda-suggestions"
 import { chatRetryWindowMs, parseChatActions } from "../../src/chat-actions"
 import { idRespostaChat } from "../../src/chat-action-contract"
 import { useChatActionControls } from "../../src/use-chat-actions"
 import { lerConsentimentos } from "../../src/consentimentos"
 import { textoDaResposta, type RespostaChatApp } from "../../src/chat-response"
-import { avisoStatusIa, consentiuGroqNaSessao, type AvisoStatusIa } from "../../src/ia-core"
+import { avisoStatusIa, consentiuGroqNaSessao, IaLocalIndisponivel, mensagemLimiteExterno, type AvisoStatusIa } from "../../src/ia-core"
+import type { MenuAction } from "../../src/agent-workspace"
+
+type Modelo = "cultiva" | "externo"
 import { useAccount } from "../../src/session"
 import {
   Button,
@@ -59,22 +62,26 @@ const chatPath: Partial<Record<ChatAgent, string>> = {
   geral: "geral",
 }
 
-function Chat({ agent, draft, setDraft, changeTab, active }: {
+function Chat({ agent, draft, setDraft, changeTab, active, redirecionar }: {
   agent: ChatAgent
   draft: string
   setDraft: (draft: string) => void
   changeTab: (tab: WorkspaceTab) => void
   active: boolean
+  redirecionar: (target: ChatAgent, message: string) => void
 }) {
-  const router = useRouter()
   const [messages, setMessages] = useState<Message[]>()
   const pending = useRef<{ id: string; content: string }>(null)
   const action = useAction()
   const notebook = useNotebook()
-  const { values } = usePreferences()
+  const { values, save } = usePreferences()
   const consentimentos = lerConsentimentos(values)
   const chatActions = useChatActionControls(messages, setMessages, action.run, values, consentimentos.nutricao.aceito, active)
   const user = useAccount()
+  const [iaLocal, setIaLocal] = useState<boolean>()
+  const modelo: Modelo = values.ia_modelo === "externo" ? "externo" : "cultiva"
+  const [temEscolha, setTemEscolha] = useState(false)
+  const iaExterna = useRef<string>(undefined)
   const [groqConsent, setGroqConsent] = useState(() => consentiuGroqNaSessao(user.id))
   const [iaNotice, setIaNotice] = useState<AvisoStatusIa>()
   const lastIaStatus = useRef<boolean | undefined>(undefined)
@@ -92,27 +99,31 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
       void action.run(load)
     }, [agent]),
   )
-  useFocusEffect(useCallback(() => {
-    if (!active || !groqConsent || !chatPath[agent]) {
-      if (!groqConsent) setIaNotice(undefined)
-      return
+  async function consultarStatus() {
+    try {
+      const status = await chamarIA<{ ia_local: boolean; ia_externa?: string }>("/chat/status", undefined, { metodo: "GET", timeoutMs: 8_000 })
+      if (typeof status?.ia_local !== "boolean") return undefined
+      iaExterna.current = status.ia_externa ?? ""
+      setTemEscolha(status.ia_externa === "deepseek")
+      setIaLocal(status.ia_local)
+      return status
+    } catch {
+      // A consulta de status é auxiliar e não deve interromper o chat.
+      return undefined
     }
+  }
 
+  // Disponibilidade da IA do Cultiva e do provedor externo; sem escolha de modelo, o aviso da reserva.
+  useFocusEffect(useCallback(() => {
+    if (!active || !chatPath[agent]) return
     let polling = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = async () => {
-      try {
-        const status = await chamarIA<{ ia_local: boolean }>("/chat/status", undefined, {
-          metodo: "GET",
-          timeoutMs: 8_000,
-        })
-        if (typeof status?.ia_local !== "boolean") throw new Error("Status inválido da IA.")
-        if (!polling) return
+      const status = await consultarStatus()
+      if (polling && status && status.ia_externa !== "deepseek" && consentiuGroqNaSessao(user.id)) {
         const previous = lastIaStatus.current
         lastIaStatus.current = status.ia_local
         setIaNotice(avisoStatusIa(status.ia_local, previous))
-      } catch {
-        // A consulta de status é auxiliar e não deve interromper o chat.
       }
       if (polling) timer = setTimeout(() => void check(), 45_000)
     }
@@ -122,6 +133,24 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
       if (timer) clearTimeout(timer)
     }
   }, [active, agent, groqConsent]))
+
+  function escolherModelo(escolhido: Modelo) {
+    if (escolhido === "cultiva" && iaLocal === false) {
+      Alert.alert("IA do Cultiva indisponível",
+        "O computador que roda a IA do Cultiva está fora do ar. Use a IA externa ou aguarde e tente de novo.")
+      return
+    }
+    void action.run(() => save("ia_modelo", escolhido))
+  }
+
+  const opcoesDeModelo: MenuAction[] = [
+    { label: "IA do Cultiva", icon: "shield", selected: modelo === "cultiva", dimmed: iaLocal === false,
+      description: "Mais privada: suas mensagens são processadas só nos computadores da equipe. Pode demorar mais e dar respostas menos completas. Lembra cerca de 10 perguntas anteriores.",
+      run: () => escolherModelo("cultiva") },
+    { label: "IA externa (DeepSeek)", icon: "message", selected: modelo === "externo",
+      description: "Pode responder mais rápido e melhor. Suas mensagens e os dados usados na resposta são enviados ao DeepSeek, uma empresa na China. Lembra cerca de 20 perguntas anteriores.",
+      run: () => escolherModelo("externo") },
+  ]
 
   async function reply(id: string) {
     const database = client()
@@ -145,7 +174,6 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
     ])
     const contexto = montarContextoIA({
       consentimentos,
-      checkin: checkins[0],
       checkins,
       values,
       events,
@@ -155,16 +183,34 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
     })
     const path = chatPath[agent]
     if (!path) throw new Error("Este chat ainda está em desenvolvimento.")
+    const pedido = {
+      conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content,
+      compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}),
+    }
+    // Sem o provedor no servidor, não há escolha: vale a reserva externa, com o aviso e o aceite na sessão.
+    const comEscolha = (iaExterna.current ?? (await consultarStatus())?.ia_externa) === "deepseek"
     let data: RespostaChatApp
-    try {
-      data = await comConsentimento(permitirExterno => chamarIA<RespostaChatApp>(
-        "/chat/" + path,
-        { conversa_id: conversaId(sessao.user.id, agent), mensagem: pergunta.content, permitir_externo: permitirExterno,
-          compartilhar_texto: values.share_conversations === true, ...(contexto ? { contexto } : {}) },
-        { timeoutMs: timeouts.chat },
-      ), "chat", () => setGroqConsent(true))
-    } finally {
-      if (consentiuGroqNaSessao(sessao.user.id)) setGroqConsent(true)
+    if (comEscolha) {
+      try {
+        data = await chamarIA<RespostaChatApp>("/chat/" + path,
+          { ...pedido, modelo, permitir_externo: modelo === "externo" }, { timeoutMs: timeouts.chat })
+      } catch (erro) {
+        // Nada vai para fora sem a pessoa escolher a IA externa no menu.
+        if (!(erro instanceof IaLocalIndisponivel)) throw erro
+        if (erro.limiteExterno) throw new Error(mensagemLimiteExterno)
+        if (modelo === "cultiva") setIaLocal(false)
+        throw new Error(modelo === "cultiva"
+          ? "A IA do Cultiva está indisponível agora. Toque no + para usar a IA externa, ou aguarde e tente de novo."
+          : "A IA externa está indisponível agora. Aguarde e tente de novo.")
+      }
+    } else {
+      try {
+        data = await comConsentimento(permitirExterno => chamarIA<RespostaChatApp>("/chat/" + path,
+          { ...pedido, permitir_externo: permitirExterno }, { timeoutMs: timeouts.chat }),
+          "chat", () => setGroqConsent(true))
+      } finally {
+        if (consentiuGroqNaSessao(sessao.user.id)) setGroqConsent(true)
+      }
     }
     if (!data?.texto) throw new Error("O agente devolveu uma resposta vazia.")
     const acoes = parseChatActions(data.acoes, true)
@@ -182,6 +228,27 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
     await load()
   }
 
+  /** Apaga só a conversa deste chat, no servidor da IA e no app; o perfil e as notas ficam. */
+  function novaConversa() {
+    if (!messages?.length) {
+      Alert.alert("Conversa vazia", "Esta já é uma conversa nova.")
+      return
+    }
+    Alert.alert("Começar uma nova conversa?",
+      "A conversa atual com " + chatAgents[agent].title + " será excluída, junto com o que o assistente aprendeu nela. Isso não pode ser desfeito. Seu perfil e as notas salvas continuam.", [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Excluir e começar de novo", style: "destructive", onPress: () => void action.run(async () => {
+          // Primeiro o servidor da IA: se falhar, nada é apagado no app.
+          await chamarIA("/chat/usuarios/" + encodeURIComponent(user.id) + "/conversas/" + encodeURIComponent(conversaId(user.id, agent)),
+            undefined, { metodo: "DELETE", timeoutMs: 30_000 })
+          await remove("messages", "agent", agent)
+          pending.current = null
+          setDraft("")
+          await load()
+        }) },
+      ])
+  }
+
   async function copyChat() {
     if (!messages?.length) {
       Alert.alert("Nada para copiar", "Esta conversa ainda não tem mensagens.")
@@ -192,9 +259,6 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
   }
 
   const last = messages?.at(-1)
-  function openAgenda(task: TaskDraft) {
-    router.navigate({ pathname: "/agenda", params: { draft: JSON.stringify(task) } })
-  }
   function send() {
     const content = draft.trim()
     if (!content) return
@@ -256,28 +320,26 @@ function Chat({ agent, draft, setDraft, changeTab, active }: {
       active={active}
       messages={messages}
       draft={draft}
+      modelo={temEscolha ? modelo : undefined}
+      statusNotice={iaNotice}
       changeDraft={setDraft}
       busy={action.busy}
       unavailable={agent !== "geral" && chatInDevelopment.includes(agent)}
-      statusNotice={iaNotice}
       error={action.error}
       send={send}
       retry={() => { if (last?.role === "user") void action.run(() => reply(last.id)) }}
       refresh={() => void action.run(load)}
+      onRedirect={redirecionar}
       onActions={chatActions.decide}
       actionRecords={chatActions.records}
       actionErrors={chatActions.errors}
       undoItems={chatActions.undo}
       onUndo={chatActions.revert}
       saveNote={saveNote}
-      actions={agent === "geral" ? [
+      actions={[
         { label: "Copiar conversa", icon: "note", run: () => void copyChat() },
-      ] : [
-        { label: "Criar lembrete na Agenda", icon: "calendar", run: () => openAgenda(agendaDraft(agent)) },
-        { label: "Abrir Scanner", icon: "scan", run: () => changeTab("Scanner") },
-        { label: "Usar relatório", icon: "record", run: () => changeTab("Ferramentas") },
-        { label: "Consultar notas", icon: "note", run: () => changeTab("Notas") },
-        { label: "Copiar conversa", icon: "note", run: () => void copyChat() },
+        { label: "Nova conversa", icon: "message", run: novaConversa },
+        ...(temEscolha ? opcoesDeModelo : []),
       ]}
     />
   )
@@ -526,6 +588,21 @@ export default function AgentsPage() {
       show()
     }
   }
+  /** Abre o chat indicado com a pergunta no campo de mensagem; quem envia é a pessoa. */
+  function redirecionar(target: ChatAgent, message: string) {
+    const abrir = () => {
+      updateDraft(target, message)
+      router.setParams({ agent: target })
+    }
+    if (drafts[target]?.trim() && drafts[target] !== message) {
+      Alert.alert("Substituir o rascunho?", "Já existe uma mensagem não enviada para este agente.", [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Substituir rascunho", onPress: abrir },
+      ])
+    } else {
+      abrir()
+    }
+  }
   useEffect(() => {
     if (!agent || notebook.request?.agent !== agent) return
     const { message } = notebook.request
@@ -538,7 +615,7 @@ export default function AgentsPage() {
         setTab("Conversa")
         router.setParams({ agent: "" })
       }} screens={{
-        Conversa: <Chat agent={agent} draft={drafts[agent] ?? ""} setDraft={text => updateDraft(agent, text)} changeTab={setTab} active={tab === "Conversa"} />,
+        Conversa: <Chat agent={agent} draft={drafts[agent] ?? ""} setDraft={text => updateDraft(agent, text)} changeTab={setTab} active={tab === "Conversa"} redirecionar={redirecionar} />,
         Ferramentas: agent === "geral" ? null : agent === "nutrition"
           ? <NutritionTools openChat={message => openChat(agent, message)} scanner={() => setTab("Scanner")}
               startImport={nutritionImport} acceptImport={() => setNutritionImport(false)} />

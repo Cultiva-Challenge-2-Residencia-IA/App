@@ -13,6 +13,7 @@ import { AgentMonogram } from "./today-art"
 import { Button, Copy, Row, Status, tones, usePalette } from "./ui"
 import { ChatMarkdown } from "./chat-markdown"
 import { ChatSources } from "./chat-sources"
+import { chatsIndicados, conversaLonga } from "./chat-response"
 import { separarFontes, type AvisoStatusIa } from "./ia-core"
 
 type Suggestion = { label: string; icon: IconName; prompt: string }
@@ -80,7 +81,18 @@ function ChatGrid() {
   )
 }
 
-export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onActions, actionRecords, actionErrors, undoItems, onUndo, unavailable, statusNotice, active }: {
+/** Texto de espera com os segundos desde que apareceu. */
+function Aguardando({ color }: { color: string }) {
+  const [segundos, setSegundos] = useState(0)
+  useEffect(() => {
+    const inicio = Date.now()
+    const relogio = setInterval(() => setSegundos(Math.floor((Date.now() - inicio) / 1000)), 250)
+    return () => clearInterval(relogio)
+  }, [])
+  return <Text style={[styles.loadingText, { color }]}>Aguardando resposta… {segundos} s</Text>
+}
+
+export function AgentChatView({ agent, messages, draft, changeDraft, busy, error, send, retry, refresh, actions, saveNote, onActions, actionRecords, actionErrors, undoItems, onUndo, unavailable, statusNotice, active, onRedirect, modelo }: {
   saveNote: (message: Message, text: string) => void
   agent: ChatAgent
   messages?: Message[]
@@ -100,6 +112,8 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   unavailable?: boolean
   statusNotice?: AvisoStatusIa
   active: boolean
+  onRedirect: (target: ChatAgent, message: string) => void
+  modelo?: "cultiva" | "externo"
 }) {
   const colors = usePalette()
   const user = useAccount()
@@ -122,7 +136,7 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
   const loadingColor = conversationBackground === colors.paper ? colors.ink : colors.lime
   const loadingTextColor = conversationBackground === colors.paper ? colors.muted : tones.onCanvas
   const noticeText = statusNotice === "groq"
-    ? "A IA local está fora do ar. As respostas desta sessão estão sendo processadas pelo Groq, um provedor externo."
+    ? "A IA local está fora do ar. As respostas desta sessão estão sendo processadas por uma IA externa."
     : statusNotice === "local-retornou"
       ? "A IA local voltou. As próximas respostas podem usar o serviço local."
       : undefined
@@ -199,6 +213,13 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
                     {!!body && (assistant ? <ChatMarkdown text={body} /> :
                       <Text selectable style={[styles.message, { color: tones.onAction }]}>{body}</Text>)}
                     {assistant && <ChatSources sources={fontes} />}
+                    {assistant && chatsIndicados(body, agent).map(destino => {
+                      const pergunta = messages?.slice(0, index).reverse().find(m => m.role === "user")?.content
+                      return !pergunta ? null : (
+                        <Button key={destino} label={"Perguntar em " + chatAgents[destino].title} icon="message"
+                          variant="highlight" onPress={() => onRedirect(destino, pergunta)} />
+                      )
+                    })}
                     {requests.map(request => {
                       const key = item.id + ":" + request.index
                       return <ChatActionCard key={key} proposal={request.proposal} target={request.expected} busy={busy} failure={actionErrors[key]}
@@ -253,7 +274,15 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
               {busy && (
                 <View accessibilityLiveRegion="polite" style={styles.loading}>
                   <ActivityIndicator color={loadingColor} />
-                  <Text style={[styles.loadingText, { color: loadingTextColor }]}>{messages ? "Aguardando resposta…" : "Carregando conversa…"}</Text>
+                  {messages ? <Aguardando color={loadingTextColor} />
+                    : <Text style={[styles.loadingText, { color: loadingTextColor }]}>Carregando conversa…</Text>}
+                </View>
+              )}
+              {!busy && conversaLonga(messages?.length ?? 0, modelo) && (
+                <View accessibilityLiveRegion="polite" style={[styles.statusNotice, { backgroundColor: colors.surface, borderColor: colors.lime }]}>
+                  <Text style={[styles.statusNoticeText, { color: colors.ink }]}>
+                    Esta conversa está longa: o assistente já não considera as mensagens mais antigas e pode misturar assuntos. Se uma resposta sair fora do tema, use "Nova conversa" no menu (+).
+                  </Text>
                 </View>
               )}
               {!!error && <Status error={error} />}
@@ -294,6 +323,13 @@ export function AgentChatView({ agent, messages, draft, changeDraft, busy, error
           onFocus={() => setComposerFocused(true)}
           onBlur={() => setComposerFocused(false)}
           multiline
+          // Na web, Enter envia e Shift+Enter quebra a linha; no celular, Enter segue quebrando a linha.
+          onKeyPress={Platform.OS !== "web" ? undefined : event => {
+            const tecla = event.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean }
+            if (tecla.key !== "Enter" || tecla.shiftKey || tecla.isComposing) return
+            event.preventDefault()
+            submit()
+          }}
           maxLength={4000}
           editable={!busy && !unavailable}
           style={[styles.input, {
