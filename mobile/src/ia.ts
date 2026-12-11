@@ -1,10 +1,10 @@
 import { Alert, Platform } from "react-native"
 import { client } from "./backend"
 import {
-  comConsentimentoDaSessao,
+  comDeepseekNoDocumento,
   requisitar,
   type ConsentimentoMemoria,
-  type ContextoDaIa,
+  type StatusDaIa,
   type PerfilOnboardingIA,
 } from "./ia-core"
 
@@ -17,7 +17,7 @@ export const timeouts = { chat: 120_000, plano: 120_000, transcricao: 60_000, ro
 export async function chamarIA<T>(
   caminho: string,
   corpo?: FormData | object,
-  opcoes?: { timeoutMs?: number; metodo?: "POST" | "PUT" | "DELETE" },
+  opcoes?: { timeoutMs?: number; metodo?: "GET" | "POST" | "PUT" | "DELETE" },
 ) {
   if (!baseUrl) throw new Error("Configure EXPO_PUBLIC_CULTIVA_API_URL com o endereço da API de IA.")
   const { data, error } = await client().auth.getSession()
@@ -25,6 +25,7 @@ export async function chamarIA<T>(
   if (error || !token) throw new Error("Sua sessão expirou. Entre novamente para usar a IA.")
   return requisitar<T>({
     baseUrl, token, caminho, corpo, metodo: opcoes?.metodo, timeoutMs: opcoes?.timeoutMs ?? timeouts.chat,
+    connectionClose: Platform.OS !== "web",
     fetcher: corpo instanceof FormData ? fetchPorXhr : undefined,
   })
 }
@@ -52,27 +53,26 @@ export function salvarPerfilIA(usuarioId: string, perfil: PerfilOnboardingIA) {
   )
 }
 
-function pedirConsentimento() {
+function pedirConsentimentoDeDocumento() {
   return new Promise<boolean>(resolve =>
     Alert.alert(
-      "IA indisponível no momento",
-      "O computador que roda a IA do Cultiva está fora do ar. Posso enviar suas mensagens e documentos ao Groq, um provedor externo nos Estados Unidos, durante esta sessão do app.\n\nSe você não autorizar, não consigo responder agora. Tente de novo quando a IA voltar.",
+      "IA do Cultiva indisponível",
+      "O computador que roda a IA do Cultiva está fora do ar. Posso enviar este documento ou foto ao DeepSeek, uma empresa na China, para ele ser lido, e fazer o mesmo com os próximos desta sessão do app.\n\nSe você não autorizar, ele não sai: você pode preencher manualmente ou tentar mais tarde.",
       [
         { text: "Não enviar", style: "cancel", onPress: () => resolve(false) },
-        { text: "Enviar ao Groq nesta sessão", onPress: () => resolve(true) },
+        { text: "Enviar ao DeepSeek", onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     ),
   )
 }
 
-/** Executa o pedido com a reserva externa da IA, perguntando uma vez por sessão (ver `comConsentimentoDaSessao`). */
-export async function comConsentimento<T>(
-  pedido: (permitirExterno: boolean) => Promise<T>,
-  contexto: ContextoDaIa = "chat",
-): Promise<T> {
+/** Leitura de documento com o aceite do DeepSeek (ver `comDeepseekNoDocumento`). */
+export async function comAceiteDeDocumento<T>(pedido: (permitirDeepseek: boolean) => Promise<T>): Promise<T> {
   const usuario = (await client().auth.getSession()).data.session?.user.id
-  return comConsentimentoDaSessao(pedido, usuario, pedirConsentimento, contexto)
+  const consultarStatus = () =>
+    chamarIA<StatusDaIa>("/chat/status", undefined, { metodo: "GET", timeoutMs: 8_000 }).catch(() => undefined)
+  return comDeepseekNoDocumento(pedido, usuario, consultarStatus, pedirConsentimentoDeDocumento)
 }
 
 export { apagarCopia, copiaLocal } from "./arquivos"

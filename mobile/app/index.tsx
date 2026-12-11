@@ -1,4 +1,4 @@
-import { useContext, useState } from "react"
+import { useContext, useEffect, useState } from "react"
 import { Redirect } from "expo-router"
 import { Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native"
 import { client, fail } from "../src/backend"
@@ -7,7 +7,7 @@ import { SessionContext } from "../src/session"
 import { AvisoInstalacao } from "../src/aviso-instalacao"
 import { BotanicalEtching } from "../src/today-art"
 import { Button, Field, Page, Status, tones, useAction, usePalette } from "../src/ui"
-import { validateRegistration } from "../../src/lib/validation"
+import { validateAgeConsent, validateEmail, validatePassword, validateRegistration } from "../../src/lib/validation"
 
 type Mode = "login" | "register" | "confirm" | "recover" | "verify"
 
@@ -58,6 +58,8 @@ function Access() {
   const [password, setPassword] = useState("")
   const [code, setCode] = useState("")
   const [consent, setConsent] = useState(false)
+  const [ageConsent, setAgeConsent] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [notice, setNotice] = useState("")
   const [showError, setShowError] = useState(false)
   const action = useAction()
@@ -66,10 +68,23 @@ function Access() {
   const isLogin = mode === "login"
   const isRegister = mode === "register"
 
+  useEffect(() => {
+    if (resendCooldown === 0) return
+    const timer = setTimeout(
+      () => setResendCooldown(current => Math.max(0, current - 1)),
+      1000,
+    )
+    return () => clearTimeout(timer)
+  }, [resendCooldown])
+
   function changeMode(next: Mode) {
     Keyboard.dismiss()
     setNotice("")
     setShowError(false)
+    if (next === "register" && mode !== "register") {
+      setConsent(false)
+      setAgeConsent(false)
+    }
     setMode(next)
   }
 
@@ -80,10 +95,9 @@ function Access() {
       setNotice("")
       const address = email.trim().toLowerCase()
       const auth = client().auth
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
-        throw new Error("Informe um e-mail válido.")
-      if (mode !== "recover" && mode !== "confirm" && password.length < 6)
-        throw new Error("A senha precisa ter pelo menos 6 caracteres.")
+      validateEmail(address)
+      if (mode !== "recover" && mode !== "confirm")
+        validatePassword(password)
       if (mode === "login")
         fail(
           (await auth.signInWithPassword({ email: address, password })).error,
@@ -92,16 +106,23 @@ function Access() {
         validateRegistration(name, address, password)
         if (!consent)
           throw new Error("Confirme o consentimento para criar a conta.")
+        validateAgeConsent(ageConsent)
+        const ageConfirmedAt = new Date().toISOString()
         const { data, error } = await auth.signUp({
           email: address,
           password,
           options: {
-            data: { name: name.trim(), consent_at: new Date().toISOString() },
+            data: {
+              name: name.trim(),
+              consent_at: new Date().toISOString(),
+              age_confirmed_at: ageConfirmedAt,
+            },
           },
         })
         fail(error)
         if (!data.session) {
           setNotice("Digite o código enviado por e-mail para ativar a conta.")
+          setResendCooldown(60)
           setMode("confirm")
         }
       }
@@ -122,6 +143,7 @@ function Access() {
       if (mode === "recover") {
         fail((await auth.resetPasswordForEmail(address)).error)
         setNotice("Digite o código enviado por e-mail.")
+        setResendCooldown(60)
         setMode("verify")
       }
       if (mode === "verify") {
@@ -134,6 +156,26 @@ function Access() {
         setNotice("Senha atualizada. Entre com a nova senha.")
         setMode("login")
       }
+    })
+  }
+
+  function resendCode() {
+    void action.run(async () => {
+      setShowError(true)
+      setNotice("")
+      if (resendCooldown > 0) return
+      const address = email.trim().toLowerCase()
+      validateEmail(address)
+      const auth = client().auth
+      if (mode === "confirm") {
+        fail((await auth.resend({ type: "signup", email: address })).error)
+      } else if (mode === "verify") {
+        fail((await auth.resetPasswordForEmail(address)).error)
+      } else {
+        throw new Error("O reenvio não está disponível nesta etapa.")
+      }
+      setResendCooldown(60)
+      setNotice("Enviamos um novo código para o seu e-mail.")
     })
   }
 
@@ -169,6 +211,14 @@ function Access() {
             <Field label="Código do e-mail" value={code} onChangeText={setCode} keyboardType="number-pad"
               maxLength={10} autoComplete="one-time-code" />
           )}
+          {(mode === "verify" || mode === "confirm") && (
+            <Button
+              label={resendCooldown > 0 ? `Aguarde ${resendCooldown}s` : "Reenviar código"}
+              selected={false}
+              onPress={resendCode}
+              disabled={action.busy || resendCooldown > 0}
+            />
+          )}
           {mode !== "recover" && mode !== "confirm" && (
             <View style={styles.password}>
               <Field
@@ -201,6 +251,15 @@ function Access() {
                   {consent && <Icon name="check" size={15} color={tones.onAction} />}
                 </View>
                 <Text style={[styles.consentLabel, { color: palette.ink }]}>Autorizo o armazenamento dos meus registros</Text>
+              </Pressable>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: ageConsent, disabled: action.busy }}
+                accessibilityLabel="Declaro que tenho 18 anos ou mais"
+                disabled={action.busy} onPress={() => setAgeConsent(current => !current)}
+                style={({ pressed }) => [styles.consentRow, pressed && styles.pressed]}>
+                <View style={[styles.checkbox, { borderColor: palette.ink, backgroundColor: ageConsent ? palette.lime : palette.paper }]}>
+                  {ageConsent && <Icon name="check" size={15} color={tones.onAction} />}
+                </View>
+                <Text style={[styles.consentLabel, { color: palette.ink }]}>Declaro que tenho 18 anos ou mais</Text>
               </Pressable>
               <Text style={[styles.hint, { color: palette.muted }]}>Seus registros ficam associados à sua conta. Você pode autorizar o compartilhamento de contexto com os agentes no Perfil.</Text>
             </View>

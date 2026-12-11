@@ -14,7 +14,7 @@ O acompanhamento da migração do Vite para o app nativo está em [`IMPLEMENTATI
 
 ## App mobile
 
-Autenticação por e-mail com recuperação por código, check-in diário que gera tarefas, Agenda com lembretes locais, Registros com exportação CSV, notas por agente, chat de Nutrição e Saúde física (chamada direta à API de IA do Cultiva, com o JWT do Supabase; Saúde mental e Estudos em desenvolvimento) e scanner de foto com revisão manual antes de salvar. Em Nutrição há também plano alimentar com importação de texto ou PDF.
+Autenticação por e-mail com recuperação por código, check-in diário que gera tarefas, Agenda com lembretes locais, Registros com exportação CSV, notas por agente, chat de Nutrição, Saúde física e Chat geral (chamada direta à API de IA do Cultiva, com o JWT do Supabase; Saúde mental e Estudos em desenvolvimento) e scanner de foto com revisão manual antes de salvar. Em Nutrição há também plano alimentar com importação de texto ou PDF.
 
 Requisitos: Node.js 22.13 ou superior.
 

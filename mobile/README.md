@@ -4,9 +4,9 @@ O app usa Expo SDK 58, Expo Router, TypeScript e Supabase. Use Node.js 22.13 ou 
 
 ## Configuração
 
-1. Use um projeto Supabase de demonstração para a entrega. Na raiz do repositório, vincule o projeto com `supabase link --project-ref <ref>` e confira as quatro migrações com `supabase db push --dry-run --remote` antes de rodar `supabase db push --remote`. Os exemplos de CLI usam a versão 3. Para desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
+1. Use um projeto Supabase de demonstração para a entrega. Na raiz do repositório, vincule o projeto com `supabase link --project-ref <ref>` e confira as migrações com `supabase db push --dry-run --remote` antes de rodar `supabase db push --remote`. Os exemplos de CLI usam a versão 3. Para desenvolvimento local com Docker, use `supabase start` e `supabase db reset`.
 2. Habilite login por e-mail. O modelo [recovery.html](../supabase/templates/recovery.html) já está configurado para a CLI local. No projeto hospedado, use esse conteúdo em **Authentication → Email Templates → Reset Password**. O Supabase bloqueia a personalização do template no plano gratuito com o provedor de e-mail padrão. Use SMTP próprio para publicar o modelo e enviar e-mails fora da equipe do projeto. Se a confirmação de cadastro estiver ativa, configure também a URL de retorno. Para a demonstração sem SMTP, use uma conta de teste previamente confirmada.
-3. Defina `EXPO_PUBLIC_CULTIVA_API_URL` no `.env` com o endereço público da API de IA (a API precisa ter `CULTIVA_SUPABASE_URL` apontando para este projeto Supabase, para validar o JWT da sessão). Saúde mental e Estudos ainda não têm chat: aparecem como em desenvolvimento.
+3. Defina `EXPO_PUBLIC_CULTIVA_API_URL` no `.env` com o endereço público da API de IA (a API precisa ter `CULTIVA_SUPABASE_URL` apontando para este projeto Supabase, para validar o JWT da sessão). O Chat geral usa `/chat/geral`; Saúde mental e Estudos ainda não têm chat: aparecem como em desenvolvimento.
 4. Em `mobile`, copie `.env.example` para `.env` e preencha a URL e a chave **publicável** do projeto. Aparelhos físicos precisam de uma URL acessível pela rede. Use HTTPS em produção.
 
 ```powershell
@@ -16,6 +16,14 @@ npm start
 ```
 
 Abra o projeto no Expo Go compatível com SDK 58 ou numa development build. Após atualizar o SDK, encerre a sessão anterior do Metro e inicie com `npm start -- --clear` para gerar um novo QR code. Execute `npm run android` com um emulador Android configurado. No macOS com Xcode, execute `npm run ios` para o simulador iOS.
+
+## Conta e autenticação
+
+- Cadastro exige consentimento para armazenar registros e a declaração de que a pessoa tem 18 anos ou mais. A declaração é registrada como `age_confirmed_at` nos metadados da conta; o app não coleta data de nascimento.
+- Cadastro, recuperação e alteração de senha usam o mesmo mínimo atual de 6 caracteres. Configure o mínimo do Supabase Auth para coincidir com essa validação. O reenvio de confirmação e recuperação tem um intervalo de 60 segundos no app; o Supabase também pode aplicar limites próprios.
+- Em **Perfil > Editar**, a alteração de e-mail segue o estado retornado pelo Supabase: mostra o endereço pendente quando `new_email` existe ou informa se o e-mail já foi atualizado. A troca de senha solicita a senha atual, valida a confirmação da nova senha e tenta encerrar as outras sessões.
+- Ao abrir ou retomar o Perfil, o app tenta renovar a sessão. Uma falha é exibida para que a pessoa possa verificar a conexão e tentar novamente.
+- Excluir a conta primeiro apaga o histórico no servidor da IA. Se essa etapa falhar, a exclusão para antes de remover a foto ou apagar a conta no Supabase.
 
 ## Versão web (PWA)
 
@@ -29,6 +37,7 @@ npm run build:web   # gera dist/ (site estático)
 Diferenças em relação ao app Android:
 
 - os lembretes não funcionam (não há notificação local no navegador) e a tela avisa;
+- a verificação de APK e o aviso de atualização existem só no Android;
 - a sessão fica no `localStorage` do navegador (`src/armazenamento.web.ts`), e o Safari pode apagá-la depois de cerca de 7 dias sem uso, o que obriga a entrar de novo;
 - arquivos exportados (registros em CSV, anexos) são baixados em vez de abrir o compartilhamento do sistema (`src/arquivos.web.ts`);
 - confirmações e campos de data e hora usam os componentes do navegador (`src/alerta-web.ts`, `src/date-time-field.web.tsx`);
@@ -63,9 +72,24 @@ O `assembleRelease` local assina com a chave de debug do template, o que serve p
 
 ## Validação
 
-Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA local estiver fora, o app pergunta antes de enviar ao provedor externo (Groq, nos EUA); o preenchimento manual também está disponível.
+Em **Agentes > Nutrição > Acompanhamento**, o plano ativo e o histórico usam as tabelas de preferências e eventos desta instalação. Para interpretar texto ou PDF, o app chama `POST /multimodal/plano-alimentar` da API de IA; o PDF precisa conter texto selecionável e ter até 2 MB. Para documentos digitalizados como imagem, use o Scanner (opção Documento) e use o texto como fonte. Se a IA do Cultiva estiver fora e o servidor oferecer o DeepSeek, o app pergunta antes de enviar o documento a ele (uma empresa na China); o preenchimento manual também está disponível.
 
-O chat de Nutrição e Saúde física responde pelo backend do Cultiva, com fontes citadas. Como esse backend não gera o rascunho de lembrete, o botão **Revisar lembrete na Agenda** não aparece mais nas respostas do chat; a Agenda continua disponível pelo menu de ações da conversa. O tom da resposta e o contexto do check-in também não são enviados ao backend por enquanto.
+Os chats de Nutrição, Saúde física e Chat geral respondem pelo backend do Cultiva, com fontes citadas. Com o chat aberto, o app consulta `GET /chat/status` para saber se a IA do Cultiva está no ar e se há IA externa. Não há reserva automática: sem a IA do Cultiva e sem a escolha da IA externa, o chat fica indisponível. Falhas nessa consulta não interrompem o chat. O contexto diário respeita o consentimento de cada área. O Chat geral tem apenas a conversa.
+
+#### Ações propostas no chat
+
+O app grava alterações de tarefas, água e refeições após uma confirmação explícita. A exclusão pede confirmação reforçada, mesmo no botão **Confirmar todas**. Cada gravação oferece **Desfazer** por 10 segundos. Consultas são respondidas em texto. O banco precisa da migração `202612100003_chat_action_decisions.sql` antes de distribuir o app.
+
+A integração com o backend #215 parte do campo `acoes` existente. O app acrescenta listas de objetos `{id, texto, data}` ao contexto, com até 20 objetos por lista, 200 caracteres por texto e data em `YYYY-MM-DD`. Os campos novos são `nutricao.registros_itens`, `nutricao.agua_itens`, `nutricao.agua_hoje` (total em texto), `estudos.materias_itens` e `tarefas_itens` nos blocos de nutrição, treino e estudos. As listas de texto existentes preservam a compatibilidade com a API atual.
+
+#### Tipos e argumentos aceitos
+
+- `tarefa.editar` com `id` e pelo menos um de `label`, `due_date`, `due_time` (pode ser `null`) ou `category`.
+- `tarefa.concluir`, `tarefa.remover`, `agua.remover` e `refeicao.remover` com `id`.
+- `agua.ajustar` com `id` e `amount` em copos de 250 ml.
+- `refeicao.atualizar` com `id` e `status` entre `completed`, `partial`, `substituted` e `skipped`.
+
+O contrato proposto para o feedback é `POST /feedback/chat-action`, autenticado com a sessão do app. Quando a resposta da API incluir um `resposta_id` associado ao trace, o app envia `{resposta_id, indice, tipo, decisao}` por ação decidida. O índice começa em zero na lista original, e a decisão é `aceitou`, `editou` ou `ignorou`. A API deve tratar `(resposta_id, indice)` como chave idempotente, pois o app tenta reenviar decisões ainda pendentes ao reabrir o chat.
 
 ```powershell
 npm run typecheck
@@ -98,6 +122,8 @@ Todo PR de release (`develop` para `main`) entrega **os dois canais juntos**: o 
 
 Exceção estrita é só quando a mudança não pode chegar a um dos canais (o primeiro release da PWA, que não mexeu em código nativo e por isso não gerou APK novo, ou uma correção que só existe em um canal). Dizer qual canal fica de fora e por quê é obrigatório no PR. Pressa ou o tempo do build do APK não são exceção.
 
+No Android, o app consulta o release mais recente do GitHub ao abrir e ao voltar para primeiro plano. Se houver APK mais novo, oferece Atualizar ou Depois (adiamento de 24 horas) e envia uma notificação local uma vez por versão, se notificações estiverem permitidas. A PWA não faz essa checagem; ela recebe atualizações pelo deploy do Cloudflare Pages.
+
 **Para lançar uma versão (Android e iPhone):**
 
 1. No PR de `develop` para `main`, suba `expo.version` e `expo.android.versionCode` em `mobile/app.json`. O `versionCode` precisa ser maior que o da versão anterior.
@@ -118,5 +144,5 @@ O workflow valida os secrets em segundos, antes de compilar: URLs `https://`, ch
 - A sessão persiste no SQLite do aparelho. Dados de rotina são sincronizados pelos endpoints do Supabase quando a aplicação está conectada.
 - O scanner tem duas opções: **Rótulo nutricional** (valores confirmados por duas leituras da foto, com fontes) e **Documento** (transcrição por OCR e visão do modelo local). O resultado vai para revisão e só é salvo depois da sua confirmação. Só JPEG e PNG.
 - A exportação CSV usa o filtro e o período selecionados em Registros. O arquivo temporário é apagado após compartilhar.
-- A exclusão apaga a conta e registros associados no Supabase. Retenção de backups e dados do provedor do chat é administrada nesses serviços.
+- A exclusão apaga a conta e registros associados no Supabase, a foto de perfil e, antes disso, solicita a remoção do histórico no servidor da IA. Retenção de backups e dados do provedor do chat é administrada nesses serviços.
 - A versão Vite guarda dados no IndexedDB da instalação original. A transferência automatizada desses dados ainda precisa ser implementada.

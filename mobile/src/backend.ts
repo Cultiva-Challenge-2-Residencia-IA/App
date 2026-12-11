@@ -1,6 +1,7 @@
 import "react-native-url-polyfill/auto"
 import Storage from "./armazenamento"
 import { createClient } from "@supabase/supabase-js"
+import type { ChatAction } from "./chat-actions"
 export { localDay, stepDay, validDay, validOptionalTime as validTime } from "./local-date"
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL
@@ -40,6 +41,15 @@ export const agents = {
   },
 } as const
 export type Agent = keyof typeof agents
+export const chatAgents = {
+  ...agents,
+  geral: {
+    title: "Chat geral",
+    description: "Converse com o Orquestrador e integre as áreas",
+    color: "#d7ed54",
+  },
+} as const
+export type ChatAgent = keyof typeof chatAgents
 export const chatInDevelopment: readonly Agent[] = ["mental", "study"]
 export type Task = {
   id: string
@@ -73,9 +83,11 @@ export type Note = {
 }
 export type Message = {
   id: string
-  agent: Agent
+  agent: ChatAgent
   role: "user" | "assistant"
   content: string
+  actions?: ChatAction[]
+  action_response_id?: string | null
   created_at: string
 }
 export type Event = {

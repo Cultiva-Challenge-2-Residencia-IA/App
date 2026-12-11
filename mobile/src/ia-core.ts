@@ -6,7 +6,8 @@ export class IaErro extends Error {
 }
 
 export class IaLocalIndisponivel extends IaErro {
-  constructor(readonly externoDisponivel: boolean, readonly limiteExterno = false) {
+  /** `deepseekDisponivel`: na leitura de documentos, o DeepSeek pode ler se a pessoa autorizar. */
+  constructor(readonly deepseekDisponivel: boolean, readonly limiteExterno = false) {
     super("A IA local não está disponível agora.", 503)
     this.name = "IaLocalIndisponivel"
   }
@@ -38,8 +39,9 @@ export type PedidoIA = {
   token: string
   caminho: string
   corpo?: FormData | object
-  metodo?: "POST" | "PUT" | "DELETE"
+  metodo?: "GET" | "POST" | "PUT" | "DELETE"
   timeoutMs: number
+  connectionClose?: boolean
   fetcher?: typeof fetch
 }
 
@@ -56,9 +58,9 @@ export function erroDaResposta(status: number, corpo: unknown): IaErro {
   }
   if (status === 429) return new IaErro("Muitos pedidos em pouco tempo. Aguarde um minuto e tente de novo.", 429)
   if (status === 503) {
-    const dados = corpo as { codigo?: unknown; externo_disponivel?: unknown; limite_externo?: unknown } | null
+    const dados = corpo as { codigo?: unknown; deepseek_disponivel?: unknown; limite_externo?: unknown } | null
     if (dados?.codigo === "ia_local_indisponivel")
-      return new IaLocalIndisponivel(dados.externo_disponivel === true, dados.limite_externo === true)
+      return new IaLocalIndisponivel(dados.deepseek_disponivel === true, dados.limite_externo === true)
     return new IaErro("O serviço de IA está indisponível agora. Tente de novo em instantes.", 503)
   }
   const texto = detalhe(corpo)
@@ -72,13 +74,14 @@ export async function requisitar<T>(pedido: PedidoIA): Promise<T> {
   const prazo = setTimeout(() => controle.abort(), pedido.timeoutMs)
   const metodo = pedido.metodo ?? "POST"
   const formulario = typeof FormData !== "undefined" && pedido.corpo instanceof FormData
-  const semCorpo = metodo === "DELETE" || pedido.corpo === undefined
+  const semCorpo = metodo === "GET" || metodo === "DELETE" || pedido.corpo === undefined
   try {
     const resposta = await enviar(pedido.baseUrl.replace(/\/+$/, "") + pedido.caminho, {
       method: metodo,
       headers: {
         Authorization: "Bearer " + pedido.token,
         Accept: "application/json",
+        ...(pedido.connectionClose ? { Connection: "close" } : {}),
         ...(formulario || semCorpo ? {} : { "Content-Type": "application/json" }),
       },
       body: semCorpo ? undefined : formulario ? (pedido.corpo as FormData) : JSON.stringify(pedido.corpo),
@@ -89,7 +92,7 @@ export async function requisitar<T>(pedido: PedidoIA): Promise<T> {
     return corpo as T
   } catch (erro) {
     if (erro instanceof IaErro) throw erro
-    if ((erro as { name?: string })?.name === "AbortError")
+    if (controle.signal.aborted)
       throw new IaErro("A IA demorou demais para responder. Tente de novo.")
     const causa = erro instanceof Error ? erro.message : String(erro)
     throw new IaErro("Não foi possível falar com o serviço de IA. Verifique a conexão. (" + causa.slice(0, 160) + ")")
@@ -161,39 +164,40 @@ export function reiniciarConsentimento() {
   consentidoPara = undefined
 }
 
-export type ContextoDaIa = "chat" | "documento"
+export const mensagemLimiteExterno = "O limite de uso da IA externa foi atingido agora. Tente de novo em alguns segundos."
 
-export const mensagemLimiteExterno = "O limite de uso do Groq foi atingido agora. Tente de novo em alguns segundos."
+export const semIaParaDocumento = "A IA do Cultiva está indisponível agora. Você pode preencher manualmente por enquanto."
 
-export function mensagemSemIa(recusou: boolean, contexto: ContextoDaIa) {
-  const motivo = recusou
-    ? "A IA do Cultiva está indisponível agora e você não autorizou o envio ao Groq."
-    : "A IA do Cultiva está indisponível agora."
-  if (contexto === "documento") return motivo + " Você pode preencher manualmente por enquanto."
-  return motivo + (recusou ? " Tente de novo mais tarde ou autorize quando for pedido." : " Tente de novo mais tarde.")
-}
+export type StatusDaIa = { ia_local: boolean; ia_externa?: string }
 
 /**
- * Executa o pedido. Com o consentimento da sessão, já envia `permitir_externo=true` (o servidor usa o Ollama
- * primeiro e só recorre ao Groq se ele estiver fora). Sem consentimento e com a IA local fora, pergunta uma vez
- * por sessão; recusando ou sem reserva externa, falha com o motivo, sem resposta extrativa.
+ * Leitura de documento ou foto. Se a IA do Cultiva está fora e o servidor oferece o DeepSeek, pergunta uma vez
+ * por sessão antes de enviar com `permitir_deepseek`. Também pergunta quando a IA local cai no meio do pedido.
  */
-export async function comConsentimentoDaSessao<T>(
-  pedido: (permitirExterno: boolean) => Promise<T>,
+export async function comDeepseekNoDocumento<T>(
+  pedido: (permitirDeepseek: boolean) => Promise<T>,
   usuario: string | undefined,
+  consultarStatus: () => Promise<StatusDaIa | undefined>,
   perguntar: () => Promise<boolean>,
-  contexto: ContextoDaIa = "chat",
 ): Promise<T> {
-  const consentido = !!usuario && consentidoPara === usuario
+  let consentido = !!usuario && consentidoPara === usuario
+  let recusou = false
+  const pedirAceite = async () => {
+    const aceitou = await perguntar()
+    if (aceitou) consentidoPara = usuario
+    recusou = !aceitou
+    return aceitou
+  }
+  if (!consentido) {
+    const status = await consultarStatus()
+    if (status && !status.ia_local && status.ia_externa === "deepseek") consentido = await pedirAceite()
+  }
   try {
     return await pedido(consentido)
   } catch (erro) {
     if (!(erro instanceof IaLocalIndisponivel)) throw erro
     if (erro.limiteExterno) throw new IaErro(mensagemLimiteExterno, 503)
-    if (!consentido && erro.externoDisponivel && (await perguntar())) {
-      consentidoPara = usuario
-      return pedido(true)
-    }
-    throw new IaErro(mensagemSemIa(!consentido && erro.externoDisponivel, contexto), 503)
+    if (!consentido && !recusou && erro.deepseekDisponivel && (await pedirAceite())) return pedido(true)
+    throw new IaErro(semIaParaDocumento, 503)
   }
 }

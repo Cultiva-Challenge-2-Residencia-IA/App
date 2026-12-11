@@ -1,5 +1,5 @@
 import Svg, { Ellipse, G, Line, Path, Polygon, Rect } from "./svg"
-import type { Agent } from "./backend"
+import type { ChatAgent } from "./backend"
 
 export function BotanicalEtching({ ink, grid }: { ink: string; grid: string }) {
   return (
@@ -31,7 +31,7 @@ export function CheckInOrbits({ ink }: { ink: string }) {
   )
 }
 
-export function AgentMonogram({ agent, ink }: { agent: Agent; ink: string }) {
+export function AgentMonogram({ agent, ink }: { agent: ChatAgent; ink: string }) {
   return (
     <Svg width="80%" height="80%" viewBox="0 0 80 70" accessible={false}>
       <G fill="none" stroke={ink} strokeWidth={1.35} strokeLinejoin="round">
@@ -47,6 +47,7 @@ export function AgentMonogram({ agent, ink }: { agent: Agent; ink: string }) {
         {agent === "study" && [-28, -15, -2].map((angle, index) =>
           <Rect key={angle} x={17 + index * 4} y={13 + index * 4} width={43 - index * 5} height={43 - index * 5} transform={`rotate(${angle} 40 35)`} />,
         )}
+        {agent === "geral" && <Path d="M40 8L47 28L68 35L47 42L40 62L33 42L12 35L33 28Z" />}
       </G>
     </Svg>
   )

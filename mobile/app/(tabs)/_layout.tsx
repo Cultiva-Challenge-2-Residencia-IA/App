@@ -1,5 +1,8 @@
+import { useEffect } from "react"
+import { Platform, View } from "react-native"
 import { Tabs } from "expo-router"
 import { OnboardingInicialModal } from "../../src/onboarding-perfil"
+import { SincronizarPerfilIA } from "../../src/sincronizar-perfil"
 import { Preferences } from "../../src/preferences"
 import { NotebookProvider } from "../../src/notebook-data"
 import { useAccount } from "../../src/session"
@@ -16,28 +19,39 @@ const tabs = [
 
 function Navigation() {
   const colors = usePalette()
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return
+    document.documentElement.style.backgroundColor = colors.hero
+    document.body.style.backgroundColor = colors.hero
+    return () => {
+      document.documentElement.style.backgroundColor = "#f1eee5"
+      document.body.style.backgroundColor = "#f1eee5"
+    }
+  }, [colors.hero])
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        animation: "none",
-        sceneStyle: { backgroundColor: colors.paper },
-        tabBarActiveTintColor: colors.lime,
-        tabBarInactiveTintColor: tones.quietOnCanvas,
-        tabBarStyle: { backgroundColor: colors.hero, borderTopWidth: 0 },
-        tabBarLabelStyle: { fontWeight: "600", fontSize: 12 },
-      }}
-    >
-      {tabs.map(tab => (
-        <Tabs.Screen key={tab.name} name={tab.name} options={{
-          title: tab.title,
-          tabBarHideOnKeyboard: tab.name === "agents",
-          tabBarIcon: ({ focused, size }) => (
-            <Icon name={tab.icon} color={focused ? colors.lime : tones.quietOnCanvas} size={size} />
-          ),
-        }} />
-      ))}
-    </Tabs>
+    <View style={{ flex: 1, backgroundColor: colors.hero }}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          animation: "none",
+          sceneStyle: { backgroundColor: colors.paper },
+          tabBarActiveTintColor: colors.lime,
+          tabBarInactiveTintColor: tones.quietOnCanvas,
+          tabBarStyle: { backgroundColor: colors.hero, borderTopWidth: 0 },
+          tabBarLabelStyle: { fontWeight: "600", fontSize: 12 },
+        }}
+      >
+        {tabs.map(tab => (
+          <Tabs.Screen key={tab.name} name={tab.name} options={{
+            title: tab.title,
+            tabBarHideOnKeyboard: tab.name === "agents",
+            tabBarIcon: ({ focused, size }) => (
+              <Icon name={tab.icon} color={focused ? colors.lime : tones.quietOnCanvas} size={size} />
+            ),
+          }} />
+        ))}
+      </Tabs>
+    </View>
   )
 }
 
@@ -48,6 +62,7 @@ export default function TabsLayout() {
       <NotebookProvider key={account.id}>
         <Navigation />
         <OnboardingInicialModal />
+        <SincronizarPerfilIA />
       </NotebookProvider>
     </Preferences>
   )
