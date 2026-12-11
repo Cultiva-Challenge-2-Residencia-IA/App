@@ -83,7 +83,10 @@ export function mapearTom(tomPreferido?: string): "acolhedor" | "direto" | undef
 }
 
 export function montarContextoIA(entrada: EntradaContextoIA): ContextoDoAppIA | undefined {
-  const { consentimentos, checkin, values, events, tasks, today, tomPreferido } = entrada
+  const { consentimentos, values, events, tasks, today, tomPreferido } = entrada
+  // Só o check-in de hoje: um antigo não descreve como a pessoa está agora.
+  const checkin = (entrada.checkins ?? (entrada.checkin ? [entrada.checkin] : []))
+    .find(item => activityDay(item.activity_date, item.created_at) === today)
   const contexto: ContextoDoAppIA = {}
   let temBloco = false
   const tarefasItens = (categories: string[]) => tasks
